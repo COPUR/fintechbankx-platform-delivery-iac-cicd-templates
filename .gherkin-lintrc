@@ -1,0 +1,39 @@
+{
+  "no-files-without-scenarios": "on",
+  "no-unnamed-features": "on",
+  "no-unnamed-scenarios": "on",
+  "no-dupe-feature-names": "on",
+  "no-dupe-scenario-names": "on",
+  "no-partially-written-gap-tags": "off",
+  "no-duplicate-tags": "on",
+  "no-unused-variables": "on",
+  "no-examples-in-scenarios": "on",
+  "no-empty-background": "on",
+  "no-background-only-scenario": "on",
+  "no-scenario-outlines-without-examples": "on",
+  "new-line-at-eof": ["on", "yes"],
+  "indentation": ["on", {
+    "Feature": 0, "Background": 2, "Scenario": 2, "Step": 4,
+    "Examples": 4, "example": 6,
+    "given": 4, "when": 4, "then": 4, "and": 4, "but": 4,
+    "feature tag": 0, "scenario tag": 2
+  }],
+  "no-trailing-spaces": "on",
+  "one-space-between-tags": "on",
+  "required-tags": ["on", {
+    "tags": ["^@(p0|p1|p2)$", "^@mvp-v\\d+\\.\\d+$"],
+    "ignoreUntagged": false
+  }],
+  "allowed-tags": ["on", {
+    "tags": [
+      "^@mvp$",
+      "^@(opf|cbdc|lend|evpnc|den|msf)$",
+      "^@(p0|p1|p2)$",
+      "^@(e2e|regression|smoke)$",
+      "^@mvp-v\\d+\\.\\d+$",
+      "^@gap$",
+      "^@UC-[A-Z]+-\\d+$",
+      "^@[A-Z]+-(J\\d+|S\\d+|GATE)$"
+    ]
+  }]
+}

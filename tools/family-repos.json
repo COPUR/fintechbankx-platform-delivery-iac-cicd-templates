@@ -1,0 +1,41 @@
+{
+  "_comment": "Canonical COPUR repository inventory per MVP family for nightly gate aggregation (tools/refresh_gates.py).",
+  "opf": {
+    "display_name": "Open Finance",
+    "repositories": [
+      "COPUR/OPF_Agentive_Platform_V4",
+      "COPUR/OPF-Agentive-Platform-V3"
+    ]
+  },
+  "cbdc": {
+    "display_name": "CBDC / mBridge",
+    "repositories": [
+      "COPUR/mbridge-cbdc-wallet-platform"
+    ]
+  },
+  "lend": {
+    "display_name": "Enhanced Loan Management",
+    "repositories": [
+      "COPUR/enhanced-loan-management-system"
+    ]
+  },
+  "evpnc": {
+    "display_name": "EV Plug and Charge",
+    "repositories": [
+      "COPUR/EV_PNC_platform",
+      "COPUR/EV_PNC_payments"
+    ]
+  },
+  "den": {
+    "display_name": "Digital Engagement Network",
+    "repositories": [
+      "COPUR/den-engagement-analytics"
+    ]
+  },
+  "msf": {
+    "display_name": "MSF Platform",
+    "repositories": [
+      "COPUR/msf-platform"
+    ]
+  }
+}

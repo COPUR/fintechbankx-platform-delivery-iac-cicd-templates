@@ -132,6 +132,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run validate:strict-mtls
+      - name: Run Python tests for tools/score.py and gate refreshers
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools -p "test_*.py" -v
       - name: Publish measured coverage & test summary (P0-8 / PLT-92)
         uses: ./.github/actions/coverage-summary
         with:
