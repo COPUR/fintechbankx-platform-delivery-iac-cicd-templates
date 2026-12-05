@@ -33,6 +33,7 @@ what the caller job grants, whether or not a job inside it runs. Grant exactly:
 | container-image.yml | `contents: read`, `id-token: write` |
 | helm-deploy.yml | `contents: read`, `id-token: write` |
 | terraform.yml | `contents: read`, `id-token: write`, `pull-requests: write` |
+| regression.yml | `contents: read`, `pull-requests: write` |
 
 Inside each workflow `id-token: write` is requested only by the jobs that use
 OIDC (image push/sign, deploy, plan, apply).
@@ -213,6 +214,8 @@ Pinning (supply chain):
   `go test -json` unit/integration/regression counts; appends a Markdown table
   to `$GITHUB_STEP_SUMMARY`, writes `coverage-summary.json` (`P1-23`), and
   supports optional `min-coverage` and `fail-on-missing` gates.
+- `regression` ([regression.yml](../../.github/workflows/regression.yml), `PLT-36`):
+  shared MVP acceptance gate and shippability scorer; see [SHIPPABILITY.md](./SHIPPABILITY.md).
 
 ## 4. AWS and GitHub setup per service (owned by terraform-modules / service squads)
 

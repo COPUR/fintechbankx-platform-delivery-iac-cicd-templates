@@ -1,0 +1,395 @@
+name: regression
+
+# Reusable MVP Acceptance & Shippability Regression Gate (PLT-36).
+#
+# Runs:
+#   1. Detects touched MVP family (@opf, @cbdc, @lend, @evpnc, @den, @msf) and
+#      builds the tag expression (@mvp and @smoke, plus touched @<family>).
+#   2. Enforces gherkin-lint against .gherkin-lintrc whenever *.feature files
+#      change on a pull request (or when lint-all-features is true).
+#   3. Executes optional test-command with MVPREG_TAGS / CUCUMBER_FILTER_TAGS
+#      and uploads Cucumber JSON + JUnit XML artifacts.
+#   4. Composes .github/actions/coverage-summary, invokes verbatim tools/score.py,
+#      and computes evaluated-family shippability + @gap telemetry via
+#      tools/dashboard_report.py.
+#   5. On pull requests (when post-pr-comment is true), posts/updates the
+#      Markdown shippability score table on the PR.
+#
+# Callers must grant: contents: read, pull-requests: write
+# (GitHub checks a called workflow's permissions statically, so the pr-comment
+# job needs pull-requests: write even when post-pr-comment is false.)
+#
+# Usage (caller job):
+#   regression:
+#     uses: COPUR/fintechbankx-platform-delivery-iac-cicd-templates/.github/workflows/regression.yml@v1.0.0
+#     permissions:
+#       contents: read
+#       pull-requests: write
+#     with:
+#       platform-ref: v1.0.0
+#       family: opf
+#       test-command: ./gradlew cucumber
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: >-
+          Runner label for jobs without cloud credentials. Empty = caller
+          repository's CI_RUNNER variable, else ubuntu-latest.
+        type: string
+        default: ""
+      platform-repository:
+        description: Repository hosting tools/score.py and .gherkin-lintrc.
+        type: string
+        default: COPUR/fintechbankx-platform-delivery-iac-cicd-templates
+      platform-ref:
+        description: Tag, branch, or SHA of platform-repository to check out.
+        type: string
+        default: main
+      family:
+        description: >-
+          Optional MVP family override (opf, cbdc, lend, evpnc, den, msf).
+          Empty auto-detects from changed files on PRs and falls back to smoke.
+        type: string
+        default: ""
+      tags:
+        description: Explicit Cucumber tag expression override (empty = auto @mvp and @smoke + touched family).
+        type: string
+        default: ""
+      working-directory:
+        description: Working directory of the caller repository.
+        type: string
+        default: "."
+      features-dir:
+        description: Path to .feature files (relative to working-directory).
+        type: string
+        default: features
+      gherkin-lint-config:
+        description: Path to .gherkin-lintrc override (empty = use repo file if present, else platform default).
+        type: string
+        default: ""
+      lint-all-features:
+        description: Lint all *.feature files under features-dir even if none changed in this commit/PR.
+        type: boolean
+        default: false
+      test-command:
+        description: Command to run acceptance tests (receives MVPREG_TAGS and CUCUMBER_FILTER_TAGS in env).
+        type: string
+        default: ""
+      result-paths:
+        description: Space-separated glob(s) of Cucumber JSON or JUnit XML result files to score.
+        type: string
+        default: "build/reports/cucumber/*.json target/cucumber/*.json reports/*.json build/test-results/**/*.xml"
+      gates-file:
+        description: Path to gates.json (empty = caller gates.json if present, else platform gates.json).
+        type: string
+        default: ""
+      search-root:
+        description: Root passed to coverage-summary composite action.
+        type: string
+        default: "."
+      min-coverage:
+        description: Optional minimum coverage percentage passed to coverage-summary.
+        type: string
+        default: ""
+      post-pr-comment:
+        description: Post or update the Markdown shippability score table on pull requests.
+        type: boolean
+        default: true
+      cucumber-artifact-name:
+        description: Artifact name for Cucumber JSON & JUnit XML result files.
+        type: string
+        default: mvp-regression-results
+      score-artifact-name:
+        description: Artifact name for generated score.md, score.json, dashboard.json, and coverage-summary.json.
+        type: string
+        default: mvp-shippability-score
+
+    outputs:
+      tag-expression:
+        description: Resolved Cucumber tag expression used for this run.
+        value: ${{ jobs.regression.outputs.tag-expression }}
+      shippable:
+        description: True iff every evaluated/touched family in this run meets shippability gates, else false.
+        value: ${{ jobs.regression.outputs.shippable }}
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: ci/mvp-regression
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      tag-expression: ${{ steps.detect.outputs.tag_expression }}
+      shippable: ${{ steps.score.outputs.shippable }}
+    steps:
+      - name: Checkout caller repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Checkout platform regression tools
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ inputs.platform-repository }}
+          ref: ${{ inputs.platform-ref }}
+          path: .fbx-platform
+          sparse-checkout: |
+            tools
+            .gherkin-lintrc
+            gates.json
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Detect touched family tags and changed features
+        id: detect
+        env:
+          WORK_DIR: ${{ inputs.working-directory }}
+          FEATURES_DIR: ${{ inputs.features-dir }}
+          INPUT_FAMILY: ${{ inputs.family }}
+          INPUT_TAGS: ${{ inputs.tags }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PLATFORM_TOOLS_DIR: ${{ github.workspace }}/.fbx-platform/tools
+        run: |
+          set -euo pipefail
+          cd "$WORK_DIR"
+          PYTHONDONTWRITEBYTECODE=1 python3 "$PLATFORM_TOOLS_DIR/detect_family_tags.py" \
+            --features-dir "$FEATURES_DIR" \
+            --family "$INPUT_FAMILY" \
+            --tags "$INPUT_TAGS" \
+            --base-sha "$BASE_SHA" \
+            --head-sha "$HEAD_SHA" \
+            --changed-features-out ".fbx-changed-features.txt"
+
+      - name: Enforce gherkin-lint on changed or configured feature files
+        env:
+          WORK_DIR: ${{ inputs.working-directory }}
+          FEATURES_DIR: ${{ inputs.features-dir }}
+          LINT_ALL: ${{ inputs.lint-all-features }}
+          INPUT_LINT_CONFIG: ${{ inputs.gherkin-lint-config }}
+          DEFAULT_LINT_CONFIG: ${{ github.workspace }}/.fbx-platform/.gherkin-lintrc
+          CHANGED_FEATURES_COUNT: ${{ steps.detect.outputs.changed_features_count }}
+        run: |
+          set -euo pipefail
+          cd "$WORK_DIR"
+          config_path=""
+          if [ -n "$INPUT_LINT_CONFIG" ] && [ -f "$INPUT_LINT_CONFIG" ]; then
+            config_path="$INPUT_LINT_CONFIG"
+          elif [ -f ".gherkin-lintrc" ]; then
+            config_path=".gherkin-lintrc"
+          else
+            config_path="$DEFAULT_LINT_CONFIG"
+          fi
+
+          declare -a feature_files=()
+          if [ "${CHANGED_FEATURES_COUNT:-0}" -gt 0 ] && [ -f ".fbx-changed-features.txt" ]; then
+            while IFS= read -r line; do
+              [ -n "$line" ] && feature_files+=("$line")
+            done < ".fbx-changed-features.txt"
+          elif [ "$LINT_ALL" = "true" ] && [ -d "$FEATURES_DIR" ]; then
+            while IFS= read -r -d '' f; do
+              feature_files+=("$f")
+            done < <(find "$FEATURES_DIR" -type f -name '*.feature' -print0 | sort -z)
+          fi
+
+          if [ "${#feature_files[@]}" -gt 0 ]; then
+            echo "Linting ${#feature_files[@]} feature file(s) with $config_path"
+            npx --yes gherkin-lint@4.2.4 --config "$config_path" "${feature_files[@]}"
+          else
+            echo "No *.feature files targeted for gherkin-lint."
+          fi
+
+      - name: Execute acceptance regression tests
+        env:
+          WORK_DIR: ${{ inputs.working-directory }}
+          TEST_COMMAND: ${{ inputs.test-command }}
+          MVPREG_TAGS: ${{ steps.detect.outputs.tag_expression }}
+          CUCUMBER_FILTER_TAGS: ${{ steps.detect.outputs.tag_expression }}
+        run: |
+          set -euo pipefail
+          cd "$WORK_DIR"
+          if [ -n "$TEST_COMMAND" ]; then
+            echo "Running acceptance tests with tag expression: $MVPREG_TAGS"
+            bash -euo pipefail -c "$TEST_COMMAND"
+          else
+            echo "No test-command provided; skipping test execution step."
+          fi
+
+      - name: Collect regression result paths
+        id: collect-results
+        env:
+          WORK_DIR: ${{ inputs.working-directory }}
+          RESULT_PATHS: ${{ inputs.result-paths }}
+        run: |
+          set -euo pipefail
+          cd "$WORK_DIR"
+          mkdir -p .fbx-regression
+          PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+          import glob, os
+          patterns = os.environ.get("RESULT_PATHS", "").split()
+          matched = []
+          seen = set()
+          for pat in patterns:
+              for hit in sorted(glob.glob(pat, recursive=True)):
+                  if os.path.isfile(hit) and hit not in seen:
+                      seen.add(hit)
+                      matched.append(hit)
+          with open(".fbx-regression/result-files.txt", "w", encoding="utf-8") as fh:
+              for m in matched:
+                  fh.write(m + "\n")
+          print(f"Discovered {len(matched)} regression result file(s).")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"count={len(matched)}\n")
+          PY
+
+      - name: Publish Cucumber JSON & JUnit XML artifacts
+        if: ${{ always() && steps.collect-results.outputs.count != '0' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ inputs.cucumber-artifact-name }}
+          path: |
+            ${{ inputs.working-directory }}/.fbx-regression/result-files.txt
+            ${{ inputs.working-directory }}/build/reports/cucumber/**
+            ${{ inputs.working-directory }}/target/cucumber/**
+            ${{ inputs.working-directory }}/reports/*.json
+            ${{ inputs.working-directory }}/build/test-results/**/*.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summarize workspace test coverage
+        if: ${{ always() }}
+        uses: COPUR/fintechbankx-platform-delivery-iac-cicd-templates/.github/actions/coverage-summary@7835fb2ebd4f2aeeb504bab5620335520cb4c210 # v1.0.0
+        with:
+          title: MVP Regression Coverage & Test Summary
+          search-root: ${{ inputs.search-root }}
+          summary-json-path: ${{ inputs.working-directory }}/.fbx-regression/coverage-summary.json
+          min-coverage: ${{ inputs.min-coverage }}
+          fail-on-missing: "false"
+          write-step-summary: "true"
+
+      - name: Compute MVP shippability score
+        id: score
+        if: ${{ always() }}
+        env:
+          WORK_DIR: ${{ inputs.working-directory }}
+          FEATURES_DIR: ${{ inputs.features-dir }}
+          INPUT_GATES: ${{ inputs.gates-file }}
+          DEFAULT_GATES: ${{ github.workspace }}/.fbx-platform/gates.json
+          SCORE_SCRIPT: ${{ github.workspace }}/.fbx-platform/tools/score.py
+          DASHBOARD_SCRIPT: ${{ github.workspace }}/.fbx-platform/tools/dashboard_report.py
+          EVALUATED_FAMILIES: ${{ steps.detect.outputs.families || inputs.family }}
+          TAG_EXPR: ${{ steps.detect.outputs.tag_expression }}
+          RESULT_COUNT: ${{ steps.collect-results.outputs.count }}
+        run: |
+          set -euo pipefail
+          cd "$WORK_DIR"
+          mkdir -p .fbx-regression
+          gates_path=""
+          if [ -n "$INPUT_GATES" ] && [ -f "$INPUT_GATES" ]; then
+            gates_path="$INPUT_GATES"
+          elif [ -f "gates.json" ]; then
+            gates_path="gates.json"
+          else
+            gates_path="$DEFAULT_GATES"
+          fi
+
+          declare -a result_args=()
+          if [ -f ".fbx-regression/result-files.txt" ]; then
+            while IFS= read -r line; do
+              [ -n "$line" ] && result_args+=("$line")
+            done < ".fbx-regression/result-files.txt"
+          fi
+
+          cov_arg=()
+          if [ -f ".fbx-regression/coverage-summary.json" ]; then
+            cov_arg=(--coverage-summary ".fbx-regression/coverage-summary.json")
+          fi
+
+          if [ "${#result_args[@]}" -gt 0 ]; then
+            PYTHONDONTWRITEBYTECODE=1 python3 "$SCORE_SCRIPT" \
+              --features "$FEATURES_DIR" \
+              --gates "$gates_path" \
+              --md ".fbx-regression/score.md" \
+              --json ".fbx-regression/score.json" \
+              "${result_args[@]}"
+            status_label="ok"
+          else
+            echo "::notice::No Cucumber JSON or JUnit XML files found to score (fail-closed shippable=false)."
+            status_label="no_acceptance_results"
+          fi
+
+          PYTHONDONTWRITEBYTECODE=1 python3 "$DASHBOARD_SCRIPT" \
+            --score-json ".fbx-regression/score.json" \
+            --score-md ".fbx-regression/score.md" \
+            --gates "$gates_path" \
+            --features "$FEATURES_DIR" \
+            --evaluated-families "$EVALUATED_FAMILIES" \
+            --tag-expression "$TAG_EXPR" \
+            --status "$status_label" \
+            "${cov_arg[@]}" \
+            --out-json ".fbx-regression/dashboard.json" \
+            --out-md ".fbx-regression/comment.md" \
+            "${result_args[@]}"
+
+          cat ".fbx-regression/comment.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload shippability score artifacts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ inputs.score-artifact-name }}
+          path: |
+            ${{ inputs.working-directory }}/.fbx-regression/score.md
+            ${{ inputs.working-directory }}/.fbx-regression/score.json
+            ${{ inputs.working-directory }}/.fbx-regression/dashboard.json
+            ${{ inputs.working-directory }}/.fbx-regression/comment.md
+            ${{ inputs.working-directory }}/.fbx-regression/coverage-summary.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  pr-comment:
+    name: ci/mvp-regression-comment
+    needs: regression
+    if: ${{ always() && inputs.post-pr-comment && github.event_name == 'pull_request' }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Download shippability score artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ inputs.score-artifact-name }}
+          path: .fbx-regression-comment
+
+      - name: Post or update PR shippability score comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          COMMENT_MD=".fbx-regression-comment/comment.md"
+          if [ ! -f "$COMMENT_MD" ]; then
+            echo "comment.md artifact not found; skipping PR comment."
+            exit 0
+          fi
+
+          existing_id=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --jq '.[] | select(.body | contains("<!-- mvp-shippability-score -->")) | .id' | head -n 1 || true)
+          if [ -n "$existing_id" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing_id}" \
+              -F "body=@.fbx-regression-comment/comment.md" >/dev/null
+          else
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+              --body-file ".fbx-regression-comment/comment.md"
+          fi

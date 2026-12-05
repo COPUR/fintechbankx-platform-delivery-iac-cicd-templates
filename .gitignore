@@ -4,3 +4,26 @@ compose/realm.env
 compose/.cache/
 # helm template --output-dir scratch output
 .debug/
+# Build, test, and Python/JVM runtime artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+*.class
+**/bin/main/
+**/bin/test/
+**/build/
+**/target/
+**/out/
+.gradle/
+dist/
+.DS_Store
+.classpath
+.project
+.settings/
+.idea/
+.vscode/
+.env
+.fbx-platform/
+artifacts/

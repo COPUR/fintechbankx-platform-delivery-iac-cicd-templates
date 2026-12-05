@@ -1,0 +1,9 @@
+{
+  "_comment": "Non-test MVP release gates per family. Null = not yet verified (fail-closed in tools/score.py).",
+  "opf":   { "ci_green": null, "coverage_85": null, "no_critical_dependabot": null, "evidence": "Populate via nightly mvp-nightly-score / tools/refresh_gates.py" },
+  "cbdc":  { "ci_green": null, "coverage_85": null, "no_critical_dependabot": null, "evidence": "Populate via nightly mvp-nightly-score / tools/refresh_gates.py" },
+  "lend":  { "ci_green": null, "coverage_85": null, "no_critical_dependabot": null, "evidence": "Populate via nightly mvp-nightly-score / tools/refresh_gates.py" },
+  "evpnc": { "ci_green": null, "coverage_85": null, "no_critical_dependabot": null, "evidence": "Populate via nightly mvp-nightly-score / tools/refresh_gates.py" },
+  "den":   { "ci_green": null, "coverage_85": null, "no_critical_dependabot": null, "evidence": "Populate via nightly mvp-nightly-score / tools/refresh_gates.py" },
+  "msf":   { "ci_green": null, "coverage_85": null, "no_critical_dependabot": null, "evidence": "Populate via nightly mvp-nightly-score / tools/refresh_gates.py" }
+}
