@@ -143,6 +143,32 @@ jobs:
 
           cat out/nightly/mvp-shippability-dashboard.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Recalibrate rubric weights and agent cost units from merged [<FAM>-ACC] PRs (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_LIVE: ${{ inputs.github-live }}
+          ECON_ROOT: tools/economics
+          ECON_CALIB: out/nightly/economics/calib
+          ECON_REPORTS: out/nightly/economics/reports
+        run: |
+          set -euo pipefail
+          mkdir -p "$ECON_CALIB" "$ECON_REPORTS"
+          cp tools/economics/reports/metered_costs.csv tools/economics/reports/complexity_scenarios.csv "$ECON_REPORTS/"
+          if [ "${GITHUB_LIVE:-true}" != "false" ]; then
+            PYTHONDONTWRITEBYTECODE=1 python3 tools/economics/collect_github.py --days 60 --acc-only
+          else
+            printf '{}' > "$ECON_CALIB/prs_detail.json"
+            printf '{}' > "$ECON_CALIB/ci_runs.json"
+          fi
+          PYTHONDONTWRITEBYTECODE=1 python3 tools/economics/recalibrate.py --acc-only
+          PYTHONDONTWRITEBYTECODE=1 python3 tools/economics/merge_drift.py \
+            --drift "$ECON_REPORTS/economics_drift.json" \
+            --dashboard out/nightly/mvp-shippability-dashboard.json
+          {
+            echo "### Agent economics drift"
+            PYTHONDONTWRITEBYTECODE=1 python3 -c "import json, os; d = json.load(open(os.path.join(os.environ['ECON_REPORTS'], 'economics_drift.json'))); print('- status:', d.get('status')); print('- ACC PRs:', d.get('n_acc_prs')); print('- CV rho:', d.get('cv_rho'), 'CI', d.get('backfit_rho_ci95')); print('- re-measure required:', d.get('remeasure_required'))"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Publish t89u dashboard score JSON and gate artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -155,5 +181,7 @@ jobs:
             out/nightly/gates.json
             out/nightly/coverage-summary.json
             out/nightly/fetched-manifest.json
+            out/nightly/economics/reports/economics_drift.json
+            out/nightly/economics/reports/calibration_v1_1.json
           if-no-files-found: warn
           retention-days: 90

@@ -1,0 +1,9 @@
+model,thinking,steps_all_time,mean_in_tok,mean_cache_tok,mean_out_tok,mean_think_tok_est,units_per_step,quota_pct_per_1000_steps,window_steps_0825_1156
+gemini-4-hydrogen-high,high,10769,14820,245561,1152,61,1.53,13.64,5116
+gemini-flash-worker-agy,default(medium),5448,10782,252168,1366,106,1.0,8.91,2954
+gemini-4-hydrogen-tiered-high,high,2008,12194,213320,992,55,1.3,11.55,744
+gemini-4-neon-high,high,655,25541,195039,1786,97,4.12,36.76,152
+gemini-4-carbon-medium,medium,282,14977,132799,1629,69,3.7,33.01,0
+gemini-4-neon-medium,medium,123,20120,341478,1357,60,4.08,36.41,0
+gemini-pro-orchestrator-g1-pro,default(medium),98,56007,217014,1321,201,9.16,81.64,0
+gemini-4-hydrogen-medium,medium,90,9072,98835,1031,87,0.9,8.06,0

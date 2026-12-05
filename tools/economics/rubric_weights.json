@@ -1,0 +1,63 @@
+{
+ "version": "v1.1",
+ "date": "2026-12-05",
+ "metered_on": "2026-12-05",
+ "adopted_fit": true,
+ "weights": {
+  "size": 7.0,
+  "repos": 0.5,
+  "async": 5.0,
+  "saga": 0.5,
+  "idem": 1.5,
+  "reg": 2.0,
+  "gap": 0.5,
+  "infra": 2.5,
+  "novelty": 0.5
+ },
+ "weights_v1_0": {
+  "size": 1,
+  "repos": 2,
+  "async": 2,
+  "saga": 3,
+  "idem": 2,
+  "reg": 2,
+  "gap": 3,
+  "infra": 1,
+  "novelty": 2
+ },
+ "bands": {
+  "S1": 18.3,
+  "S2": 32.5,
+  "S3": 40.8
+ },
+ "points": [
+  8.3,
+  18.3,
+  22.5,
+  32.5,
+  40.8
+ ],
+ "status": "historical back-fit (not calibrated)",
+ "fit": {
+  "n": 140,
+  "target": "effort_index",
+  "cv_rho_v1_1": 0.632,
+  "chosen": "pure NNLS fit",
+  "cv_rho_pure_fit": 0.632,
+  "cv_rho_blend": 0.595,
+  "cv_rho_v1_0": 0.449,
+  "cv_rho_range": [
+   0.6,
+   0.66
+  ],
+  "v1_0_rho_ci95": [
+   0.29,
+   0.58
+  ],
+  "v1_1_rho_ci95": [
+   0.54,
+   0.77
+  ]
+ },
+ "n_acc_prs": 0
+}
