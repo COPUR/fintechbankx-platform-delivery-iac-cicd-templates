@@ -9,7 +9,9 @@ Score(version) = sum(weight of passed scenarios) / sum(weight of all scenarios) 
 Shippable(version) = P0 pass rate 100% AND weighted score >= 90% AND gates (ci_green, coverage_85,
 no_critical_dependabot) all true in gates.json. Unknown (null) gates count as not met.
 
-Usage: python tools/score.py [--features DIR] [--gates gates.json] [--md OUT.md] [--json OUT.json] RESULT [RESULT ...]
+ADM view (v1.1, optional): --by-phase adds a table per family x TOGAF ADM phase (@adm-<phase>; untagged MVP journeys = "mvp").
+The shippability rule itself is unchanged.
+Usage: python tools/score.py [--features DIR] [--gates gates.json] [--md OUT.md] [--json OUT.json] [--by-phase] RESULT [RESULT ...]
 """
 import argparse, glob, json, os, re, sys, xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -22,7 +24,7 @@ def vkey(v): return tuple(int(x) for x in v.split("."))
 def tag_index(features_dir):
     """scenario name -> tags (feature tags + scenario tags), via a light parser (no deps)."""
     idx = {}
-    for f in glob.glob(os.path.join(features_dir, "*", "*.feature")):
+    for f in glob.glob(os.path.join(features_dir, "**", "*.feature"), recursive=True):  # v1.1: includes <family>/adm/
         ftags, pend = [], []
         for line in open(f, encoding="utf-8"):
             s = line.strip()
@@ -88,10 +90,31 @@ def score(results, gates):
         report[fam] = fam_rep
     return report
 
+PHASES = ["prelim", "a", "b", "c", "d", "e", "f", "g", "h"]
+
+def by_phase(results):
+    """family x ADM phase -> (scenarios, passed, weighted %)."""
+    agg = defaultdict(lambda: [0, 0, 0, 0])
+    for name, tags, st in results:
+        fam = next((f for f in FAMS if "@" + f in tags), None)
+        if not fam: continue
+        ph = next((t[5:] for t in tags if t.startswith("@adm-")), "mvp")
+        w = W.get(next((t for t in tags if t in W), "@p2"))
+        a = agg[(fam, ph)]; a[0] += 1; a[2] += w
+        if st == "passed": a[1] += 1; a[3] += w
+    lines = ["| Family | ADM phase | Scenarios | Passed | Weighted score |", "|---|---|---|---|---|"]
+    for fam in FAMS:
+        for ph in ["mvp"] + PHASES:
+            if (fam, ph) in agg:
+                n, ok, tw, gw = agg[(fam, ph)]
+                lines.append(f"| {fam.upper()} | {ph} | {n} | {ok} | {round(100.0 * gw / tw, 1) if tw else 0.0}% |")
+    return "\n".join(lines) + "\n"
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("results", nargs="+"); ap.add_argument("--features", default=".")
     ap.add_argument("--gates", default="gates.json"); ap.add_argument("--md"); ap.add_argument("--json")
+    ap.add_argument("--by-phase", action="store_true")
     a = ap.parse_args()
     idx = tag_index(a.features); res = []
     for p in a.results:
@@ -110,6 +133,7 @@ def main():
         first = next((r["version"] for r in vs if not r["shippable"]), None)
         nxt.append(f"- {fam.upper()}: lowest non-shippable version = {first or 'none (all shippable)'}")
     txt = "\n".join(lines) + "\n\nWork order (lowest version to shippable first):\n" + "\n".join(nxt) + "\n"
+    if a.by_phase: txt += "\nScore by TOGAF ADM phase (all versions):\n\n" + by_phase(res)
     print(txt)
     if a.md: open(a.md, "w").write(txt)
     if a.json: json.dump(rep, open(a.json, "w"), indent=2)

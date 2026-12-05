@@ -318,6 +318,7 @@ jobs:
             PYTHONDONTWRITEBYTECODE=1 python3 "$SCORE_SCRIPT" \
               --features "$FEATURES_DIR" \
               --gates "$gates_path" \
+              --by-phase \
               --md ".fbx-regression/score.md" \
               --json ".fbx-regression/score.json" \
               "${result_args[@]}"
