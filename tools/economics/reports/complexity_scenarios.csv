@@ -1,0 +1,91 @@
+family,feature,scenario,version,priority,expanded,ucs,d_size,d_repos,d_async,d_saga,d_idem,d_reg,d_gap,d_infra,d_novelty,score,band,points
+cbdc,cbdc/01_wallet_onboarding_tiers.feature,User opens a wallet and sees a zero balance,v0.1,p0,1,CB-02,1,0,1,0,0,2,0,2,1,35.8,S3,8
+cbdc,cbdc/01_wallet_onboarding_tiers.feature,Tier sets holding and per-transaction limits,v0.2,p0,2,CB-02,0,0,0,0,0,2,3,2,2,19.2,S2,3
+cbdc,cbdc/01_wallet_onboarding_tiers.feature,Failed KYC blocks wallet opening,v0.2,p0,1,CB-02,1,0,0,0,0,1,0,2,1,24.2,S2,5
+cbdc,cbdc/01_wallet_onboarding_tiers.feature,Wallet opening is idempotent on retry,v0.3,p1,1,CB-02,0,0,2,2,1,0,0,2,1,30.0,S2,5
+cbdc,cbdc/02_fund_defund_waterfall.feature,Funding from deposit credits the wallet 1:1,v0.2,p0,1,CB-03,0,1,0,0,0,0,3,1,3,10.0,S1,2
+cbdc,cbdc/02_fund_defund_waterfall.feature,Incoming transfer above the holding limit is swept back,v0.3,p0,1,CB-03,1,1,0,1,0,0,3,1,3,22.5,S2,5
+cbdc,cbdc/02_fund_defund_waterfall.feature,Funding beyond the holding limit is refused,v0.2,p0,1,CB-03,1,1,0,0,0,0,3,1,3,21.7,S2,3
+cbdc,cbdc/03_p2p_transfer.feature,Transfer settles and both balances update,v0.1,p0,1,CB-04,1,0,0,0,0,0,0,1,1,16.7,S1,2
+cbdc,cbdc/03_p2p_transfer.feature,Transfer rules are enforced,v0.2,p0,2,CB-04,1,0,0,0,0,0,0,1,1,16.7,S1,2
+cbdc,cbdc/03_p2p_transfer.feature,Replayed transfer does not move money twice,v0.2,p0,1,CB-04,1,0,2,2,2,0,0,1,1,40.0,S3,8
+cbdc,cbdc/04_freeze_aml.feature,Frozen wallet cannot send money,v0.1,p0,1,CB-12,0,0,1,0,0,0,0,1,1,13.3,S1,2
+cbdc,cbdc/04_freeze_aml.feature,Unfrozen wallet can send money again,v0.2,p0,1,CB-12,0,0,0,0,1,0,0,1,1,7.5,S1,1
+cbdc,cbdc/04_freeze_aml.feature,Every freeze decision is audited,v0.3,p1,1,CB-12,0,0,0,0,0,1,0,1,1,8.3,S1,2
+cbdc,cbdc/04_freeze_aml.feature,Central bank mints and burns against an LFI reserve,v0.3,p1,1,CB-01 CB-12,0,0,0,0,1,0,0,2,1,11.7,S1,2
+den,den/01_collect_news.feature,Scheduled run ingests and deduplicates stories,v0.1,p0,1,NEWS-02 NEWS-03 NEWS-04,1,0,2,0,2,0,0,1,1,38.3,S3,8
+den,den/01_collect_news.feature,Pages disallowed by robots.txt are not fetched,v0.2,p0,1,NEWS-02 NEWS-03 NEWS-04,0,0,0,0,0,1,0,1,1,8.3,S1,2
+den,den/01_collect_news.feature,Feed fallback is used when HTML scraping fails,v0.3,p1,1,NEWS-02 NEWS-03 NEWS-04,0,0,0,0,0,0,0,1,1,5.0,S1,1
+den,den/02_newsletter_and_x_thread.feature,Top stories become a newsletter and an X thread preview,v0.1,p0,1,NEWS-08 NEWS-17 NEWS-25 NEWS-26,1,0,0,0,1,0,0,1,1,19.2,S2,3
+den,den/02_newsletter_and_x_thread.feature,Nothing is posted without human approval,v0.2,p0,1,NEWS-08 NEWS-17 NEWS-25 NEWS-26,1,0,0,0,1,1,0,1,1,22.5,S2,5
+den,den/02_newsletter_and_x_thread.feature,Post text respects X limits and hashtag rules,v0.3,p1,2,NEWS-08 NEWS-17 NEWS-25 NEWS-26,0,0,0,0,1,0,0,1,1,7.5,S1,1
+den,den/03_weekly_evening_news_video.feature,"Script, voice and render produce one video",v0.2,p0,1,NEWS-11 NEWS-12 NEWS-13 NEWS-31,1,2,2,0,0,0,0,2,3,40.8,S4,13
+den,den/03_weekly_evening_news_video.feature,No external TTS endpoint is called,v0.2,p0,1,NEWS-11 NEWS-12 NEWS-13 NEWS-31,0,2,0,0,0,0,0,2,2,11.7,S1,2
+den,den/03_weekly_evening_news_video.feature,Turkey video is produced only when there is relevant news,v0.3,p1,1,NEWS-11 NEWS-12 NEWS-13 NEWS-31,0,2,0,0,0,0,0,2,2,11.7,S1,2
+den,den/04_shorts_per_item.feature,"One Short per item, each within the platform limit",v0.2,p0,1,NEWS-15 NEWS-27,0,0,0,0,0,0,0,3,3,15.0,S1,2
+den,den/04_shorts_per_item.feature,Shorts are not cut from a video that failed rendering,v0.3,p1,1,NEWS-15 NEWS-27,0,0,0,0,0,0,0,2,3,10.8,S1,2
+den,den/05_engagement_monitoring.feature,Collection job records a snapshot per platform,v0.2,p1,1,NEWS-18 NEWS-28,0,0,1,0,0,0,0,2,2,18.3,S2,3
+den,den/05_engagement_monitoring.feature,Platform rate limit defers the pull instead of failing the job,v0.3,p1,1,NEWS-18 NEWS-28,0,0,0,1,0,0,0,2,1,10.0,S1,2
+den,den/06_subdomain_learning_loop.feature,Higher engagement raises a subdomain weight within bounds,v0.3,p1,1,NEWS-21 NEWS-29,0,1,0,0,0,0,3,1,3,10.0,S1,2
+den,den/06_subdomain_learning_loop.feature,Too few observations leave the weight unchanged,v0.3,p1,1,NEWS-21 NEWS-29,1,1,0,0,0,0,3,1,3,21.7,S2,3
+den,den/07_comment_replies_gated.feature,"Only safe comments get a reply draft, and drafts wait for approval",v0.4,p2,3,NEWS-30,2,1,0,0,0,1,3,2,3,40.8,S4,13
+den,den/08_publish_gate.feature,Channels start in dry-run,v0.1,p0,4,NEWS-14 NEWS-16 NEWS-22,1,1,0,0,0,0,0,2,1,21.7,S2,3
+den,den/08_publish_gate.feature,Switching a channel live requires the owner role,v0.2,p0,1,NEWS-14 NEWS-16 NEWS-22,0,1,0,0,0,1,0,2,1,13.3,S1,2
+den,den/09_newsletter_email_delivery.feature,Approved edition is dispatched to confirmed subscribers,v0.3,p1,1,NEWS-09 NEWS-10,0,0,1,0,0,1,0,1,3,18.3,S2,3
+den,den/09_newsletter_email_delivery.feature,Hard bounce suppresses the address,v0.3,p1,1,NEWS-09 NEWS-10,1,0,1,0,0,1,0,2,3,34.2,S3,8
+den,den/09_newsletter_email_delivery.feature,Unconfirmed and suppressed addresses are never mailed,v0.3,p1,1,NEWS-09 NEWS-10,1,0,0,0,0,1,0,1,3,21.7,S2,3
+evpnc,evpnc/01_consented_charging_session.feature,Authorised session is captured and invoiced,v0.1,p0,1,EV-04 EV-05 EV-08 EV-09,2,3,2,0,0,2,0,2,1,58.3,S4,13
+evpnc,evpnc/01_consented_charging_session.feature,Session is refused when consent or limits do not allow it,v0.2,p0,3,EV-04 EV-05 EV-08 EV-09,2,3,0,0,0,1,0,2,1,38.3,S3,8
+evpnc,evpnc/01_consented_charging_session.feature,Failed capture releases the pre-authorisation (compensation),v0.3,p0,1,EV-04 EV-05 EV-08 EV-09,1,3,1,3,0,2,3,1,2,40.0,S3,8
+evpnc,evpnc/01_consented_charging_session.feature,Duplicate CDR is billed only once,v0.3,p1,1,EV-04 EV-05 EV-08 EV-09,0,3,1,0,3,1,0,1,1,26.7,S2,5
+evpnc,evpnc/02_consent_grant_revoke_propagation.feature,Grant produces a signed receipt,v0.1,p0,1,EV-11,0,1,1,0,0,1,0,2,0,20.8,S2,3
+evpnc,evpnc/02_consent_grant_revoke_propagation.feature,Revocation reaches every partner within the SLA,v0.2,p0,1,EV-11,1,1,1,0,0,1,0,2,0,32.5,S3,8
+evpnc,evpnc/02_consent_grant_revoke_propagation.feature,Partner that misses the SLA is escalated and retried,v0.2,p0,1,EV-11,0,1,0,2,0,1,0,2,0,14.2,S1,2
+evpnc,evpnc/03_contract_onboarding_pnc.feature,Signed contract provisions a contract certificate via the hub,v0.2,p0,1,EV-01 EV-02,1,1,1,0,0,0,0,2,2,30.8,S2,5
+evpnc,evpnc/03_contract_onboarding_pnc.feature,Contract is not provisioned before the driver signs,v0.3,p1,1,EV-01 EV-02,0,1,0,0,0,0,0,2,1,10.0,S1,2
+evpnc,evpnc/04_guest_adhoc_charge_afir.feature,"Guest sees the price, pays and gets a receipt",v0.3,p1,1,EV-06 EV-07,1,0,0,0,0,0,3,1,3,20.8,S2,3
+evpnc,evpnc/04_guest_adhoc_charge_afir.feature,Declined guest card does not start the session,v0.3,p1,1,EV-06 EV-07,1,0,0,0,0,0,3,1,3,20.8,S2,3
+lend,lend/01_wallet_everyday_use.feature,"Open, top up, pay and refund",v0.1,p0,1,LN-01 LN-02 LN-03 LN-04,1,0,2,0,0,1,0,1,1,36.7,S3,8
+lend,lend/01_wallet_everyday_use.feature,Checkout above the balance is refused,v0.2,p0,1,LN-01 LN-02 LN-03 LN-04,1,0,1,0,0,1,0,1,1,28.3,S2,5
+lend,lend/01_wallet_everyday_use.feature,Wallet opening is refused without KYC,v0.2,p0,1,LN-01 LN-02 LN-03 LN-04,0,0,0,0,0,1,0,1,1,8.3,S1,2
+lend,lend/01_wallet_everyday_use.feature,Replayed top-up does not credit twice,v0.1,p0,1,LN-01 LN-02 LN-03 LN-04,1,0,2,2,3,1,0,1,1,45.8,S4,13
+lend,lend/01_wallet_everyday_use.feature,Refund larger than the original order is refused,v0.3,p1,1,LN-01 LN-02 LN-03 LN-04,0,0,0,0,0,1,0,1,1,8.3,S1,2
+lend,lend/02_instant_loan_to_wallet.feature,Shopper accepts the best offer and the wallet is credited,v0.1,p0,1,LN-05 LN-06,1,0,2,0,0,1,0,2,1,40.8,S4,13
+lend,lend/02_instant_loan_to_wallet.feature,Wallet credit failure returns the funds to the bank (compensation),v0.3,p0,1,LN-05 LN-06,1,0,2,3,0,0,0,2,1,40.0,S3,8
+lend,lend/02_instant_loan_to_wallet.feature,Offers expire after 15 days,v0.2,p0,1,LN-05 LN-06,1,0,1,0,0,0,0,2,1,29.2,S2,5
+lend,lend/02_instant_loan_to_wallet.feature,Offers are not requested without data-sharing consent,v0.2,p0,1,LN-05 LN-06,0,0,1,0,0,1,0,2,1,20.8,S2,3
+lend,lend/03_credit_disclosure_bsmv_kkdf.feature,Pre-contract disclosure shows taxes and APR,v0.1,p0,2,LN-18,0,0,1,0,0,3,0,1,1,23.3,S2,5
+lend,lend/03_credit_disclosure_bsmv_kkdf.feature,Loan cannot be accepted without a disclosure on record,v0.2,p0,1,LN-18,0,0,0,0,0,1,0,1,1,8.3,S1,2
+lend,lend/04_instalments_and_repayment.feature,Schedule sums to the total repayment,v0.1,p0,1,LN-09 LN-12,0,1,0,0,0,0,0,1,1,5.8,S1,1
+lend,lend/04_instalments_and_repayment.feature,Early payoff closes the loan,v0.3,p1,1,LN-09 LN-12,0,1,1,0,0,0,0,1,1,14.2,S1,2
+lend,lend/04_instalments_and_repayment.feature,Overpayment beyond the payoff amount is refused,v0.3,p1,1,LN-09 LN-12,0,1,0,0,0,0,0,1,1,5.8,S1,1
+lend,lend/05_bnpl_checkout.feature,Purchase on limit is collected on the due date,v0.2,p1,1,LN-08,1,0,2,0,0,0,0,1,1,33.3,S3,8
+lend,lend/05_bnpl_checkout.feature,BNPL rules are enforced,v0.2,p1,2,LN-08,0,0,0,0,0,0,0,1,1,5.0,S1,1
+lend,lend/05_bnpl_checkout.feature,Failed collection is recorded for dunning,v0.3,p1,1,LN-08,0,0,1,1,0,0,0,1,1,14.2,S1,2
+msf,msf/01_murabaha_financing.feature,"Request, screen, contract, human signature and schedule",v0.1,p0,1,LN-19,2,0,3,0,0,2,0,1,2,60.8,S4,13
+msf,msf/01_murabaha_financing.feature,The agent cannot sign on the customer's behalf,v0.2,p0,1,LN-19,0,0,0,0,0,2,0,1,2,12.5,S1,2
+msf,msf/01_murabaha_financing.feature,Schedule cannot be generated before signature,v0.2,p0,1,LN-19,0,0,0,0,0,2,0,1,2,12.5,S1,2
+msf,msf/01_murabaha_financing.feature,Sharia screening fails closed,v0.2,p0,2,LN-19,1,0,1,0,0,2,0,1,2,32.5,S3,8
+msf,msf/01_murabaha_financing.feature,Mandate limits and revocation are enforced,v0.3,p1,2,LN-19,0,0,0,0,0,2,0,1,2,12.5,S1,2
+msf,msf/01_murabaha_financing.feature,Repeated request with the same idempotency key creates one case,v0.3,p1,1,LN-19,0,0,2,2,1,2,0,1,2,33.3,S3,8
+msf,msf/01_murabaha_financing.feature,Mandate revoked mid-journey cancels the case (compensation),v0.3,p1,1,LN-19,1,0,1,3,0,2,3,1,3,38.3,S3,8
+msf,msf/02_murabaha_repayment.feature,Late payment does not accrue interest,v0.3,p1,1,LN-19,1,1,0,0,0,1,3,1,3,25.0,S2,5
+msf,msf/02_murabaha_repayment.feature,Payment for an unsigned case is refused,v0.3,p1,1,LN-19,0,1,0,0,0,1,3,1,3,13.3,S1,2
+opf,opf/01_ais_consent_lifecycle.feature,Customer authorises an account-information consent,v0.1,p0,1,OF-02 OF-03,1,0,1,0,0,1,0,2,2,33.3,S3,8
+opf,opf/01_ais_consent_lifecycle.feature,Revoked consent stops data access immediately,v0.2,p0,1,OF-02 OF-03,1,0,1,0,0,1,0,2,2,33.3,S3,8
+opf,opf/01_ais_consent_lifecycle.feature,Consent that is not usable is refused,v0.2,p0,3,OF-02 OF-03,2,0,0,0,0,1,0,2,1,35.8,S3,8
+opf,opf/01_ais_consent_lifecycle.feature,Consent request is idempotent on retry,v0.3,p1,1,OF-02 OF-03,0,0,2,2,1,1,0,2,1,33.3,S3,8
+opf,opf/01_ais_consent_lifecycle.feature,Tokens must be sender-constrained under FAPI 2.0,v0.3,p1,1,OF-02 OF-03,0,0,0,0,0,2,3,2,2,19.2,S2,3
+opf,opf/02_account_information.feature,"Agent reads accounts, balances and transactions",v0.1,p0,1,OF-01,1,0,0,0,0,1,0,1,1,20.0,S2,3
+opf,opf/02_account_information.feature,Permissions limit what can be read,v0.2,p0,1,OF-01,0,0,0,0,0,1,0,1,1,8.3,S1,2
+opf,opf/02_account_information.feature,Revocation evicts cached account data,v0.3,p1,1,OF-01,0,0,0,0,0,1,0,1,1,8.3,S1,2
+opf,opf/03_single_instant_payment.feature,Payment is executed and settled,v0.1,p0,1,OF-05,1,1,1,0,0,1,0,1,1,29.2,S2,5
+opf,opf/03_single_instant_payment.feature,Replayed payment request does not pay twice,v0.1,p0,1,OF-05,1,1,2,2,3,1,0,1,1,46.7,S4,13
+opf,opf/03_single_instant_payment.feature,Payment rules are enforced before execution,v0.2,p0,3,OF-05,2,1,1,0,0,1,0,1,1,40.8,S4,13
+opf,opf/03_single_instant_payment.feature,"LFI rejection is retried, dead-lettered and compensated",v0.3,p0,1,OF-05,1,1,1,3,0,1,0,2,1,35.8,S3,8
+opf,opf/03_single_instant_payment.feature,Settled payment can be refunded to the payer,v0.3,p1,1,OF-05,0,1,0,0,0,1,0,1,1,9.2,S1,2
+opf,opf/04_vrp_multi_payment.feature,Payment within the caps executes without re-authorisation,v0.1,p0,1,OF-06 OF-07,0,0,1,0,0,1,0,1,2,17.5,S1,2
+opf,opf/04_vrp_multi_payment.feature,Caps are enforced server-side,v0.2,p0,3,OF-06 OF-07,1,0,0,0,0,1,0,1,1,20.0,S2,3
+opf,opf/04_vrp_multi_payment.feature,Revoked VRP consent blocks further payments,v0.2,p0,1,OF-06 OF-07,1,0,1,0,0,1,0,1,2,29.2,S2,5
+opf,opf/04_vrp_multi_payment.feature,Defined-schedule consent collects only on the agreed dates,v0.3,p1,1,OF-06 OF-07 OF-08,0,0,0,0,0,1,0,1,1,8.3,S1,2
+opf,opf/05_confirmation_of_payee.feature,Name match result is returned,v0.2,p1,3,OF-14,1,0,0,0,0,0,0,1,1,16.7,S1,2
