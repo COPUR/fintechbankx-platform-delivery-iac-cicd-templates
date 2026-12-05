@@ -47,17 +47,13 @@ jobs:
           sparse-checkout: scripts/ci
           persist-credentials: false
 
-      - name: Ensure ripgrep is available
+      - name: Ensure Python 3 runtime is available
         run: |
           set -euo pipefail
-          if ! command -v rg >/dev/null 2>&1; then
-            if command -v apt-get >/dev/null 2>&1; then
-              sudo apt-get update && sudo apt-get install -y --no-install-recommends ripgrep
-            else
-              echo "::error::ripgrep (rg) is required on this runner"
-              exit 1
-            fi
-          fi
+          command -v python3 >/dev/null 2>&1 || {
+            echo "::error::python3 is required on this runner"
+            exit 1
+          }
 
       - name: Run Twelve-Factor static lint
         env:
