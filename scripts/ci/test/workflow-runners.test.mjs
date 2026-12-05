@@ -40,7 +40,13 @@ const reusable = fs
   .filter((f) => f !== "ephemeral-env.yml");
 
 const CI_RUNS_ON = "${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}";
+const NON_CALL_RUNS_ON = "${{ vars.CI_RUNNER || 'ubuntu-latest' }}";
 const CLOUD_RUNS_ON = "${{ inputs.cloud-runner || vars.CI_RUNNER_CLOUD || 'ubuntu-latest' }}";
+const allWorkflows = fs
+  .readdirSync(wfDir)
+  .filter((f) => /\.ya?ml$/.test(f))
+  .sort();
+const nonCallWorkflows = allWorkflows.filter((f) => load(f).on?.workflow_call === undefined);
 const holdsCloudCredentials = (wf, job) => (job.permissions ?? wf.permissions)?.["id-token"] === "write";
 const readsTerraformPlan = (job) =>
   (job.steps ?? []).some((s) => /^actions\/download-artifact@/.test(s.uses ?? "") && /^tfplan-/.test(String(s.with?.name ?? "")));
@@ -84,6 +90,24 @@ test("the cloud-runner jobs are the image push, Terraform plan, plan comment and
   assert.deepEqual(cloudJobs.sort(), [
     "container-image.yml:image", "helm-deploy.yml:deploy", "terraform.yml:apply", "terraform.yml:comment", "terraform.yml:plan",
   ]);
+});
+
+test("no workflow in .github/workflows hardcodes ubuntu-latest, and non-workflow_call workflows use vars.CI_RUNNER", () => {
+  const hardcoded = [];
+  const badNonCall = [];
+  for (const file of allWorkflows) {
+    const wf = load(file);
+    for (const [id, job] of Object.entries(wf.jobs ?? {})) {
+      if (job["runs-on"] === "ubuntu-latest") {
+        hardcoded.push(`${file}:${id}`);
+      }
+      if (nonCallWorkflows.includes(file) && job["runs-on"] !== NON_CALL_RUNS_ON) {
+        badNonCall.push(`${file}:${id}: runs-on ${job["runs-on"]}, want ${NON_CALL_RUNS_ON}`);
+      }
+    }
+  }
+  assert.deepEqual(hardcoded, []);
+  assert.deepEqual(badNonCall, []);
 });
 
 // --- 2. service ports ------------------------------------------------------------
