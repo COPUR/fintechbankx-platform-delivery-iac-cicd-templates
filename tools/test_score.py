@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -5,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dashboard_report  # noqa: E402
@@ -278,6 +281,131 @@ class ScoreTests(unittest.TestCase):
             self.assertEqual(adm_phases["opf"]["mvp"]["scenarios"], 1)
             self.assertEqual(adm_phases["opf"]["g"]["scenarios"], 1)
             self.assertEqual(adm_phases["opf"]["g"]["weighted_score_pct"], 100.0)
+
+    def test_inprocess_score_by_phase_main_and_dashboard_report_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir = root / "junit"
+            res_dir.mkdir()
+            (root / "opf" / "adm").mkdir(parents=True)
+            (root / "opf" / "01_ais.feature").write_text(
+                "@mvp @opf\n"
+                "Feature: AIS\n"
+                "  @p0 @smoke @mvp-v0.1\n"
+                "  Scenario: AIS read\n"
+                "    Given a consent\n",
+                encoding="utf-8",
+            )
+            (root / "opf" / "adm" / "02_adm_g.feature").write_text(
+                "@mvp @opf @adm-g @gap\n"
+                "Feature: ADM Gap\n"
+                "  @p1 @regression @mvp-v0.1\n"
+                "  Scenario: ADM check\n"
+                "    Given a rule\n"
+                "  @p2 @regression @mvp-v0.1\n"
+                "  Scenario: ADM skipped\n"
+                "    Given a skipped rule\n",
+                encoding="utf-8",
+            )
+            (res_dir / "TESTS-opf.xml").write_text(
+                '<testsuite tests="3">'
+                '<testcase name="AIS read" status="passed"/>'
+                '<testcase name="ADM check"><failure message="boom"/></testcase>'
+                '<testcase name="ADM skipped"><skipped/></testcase>'
+                "</testsuite>",
+                encoding="utf-8",
+            )
+            (root / "missing_ok.json").write_text(
+                json.dumps([{"tags": ["other"], "elements": [{"tags": [], "steps": [{"result": {"status": "passed"}}]}]}]),
+                encoding="utf-8",
+            )
+            gates_json = root / "gates.json"
+            gates_json.write_text(
+                json.dumps({"opf": {"ci_green": True, "coverage_85": True, "no_critical_dependabot": True}}),
+                encoding="utf-8",
+            )
+            score_md = root / "score.md"
+            score_json = root / "score.json"
+            buf = io.StringIO()
+            with mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "score.py",
+                    "--features",
+                    str(root),
+                    "--gates",
+                    str(gates_json),
+                    "--by-phase",
+                    "--md",
+                    str(score_md),
+                    "--json",
+                    str(score_json),
+                    str(res_dir),
+                ],
+            ):
+                with contextlib.redirect_stdout(buf):
+                    mvp_score.main()
+
+            out_txt = buf.getvalue()
+            self.assertIn("| OPF | v0.1 |", out_txt)
+            self.assertIn("| OPF | g | 2 | 0 | 0.0% |", out_txt)
+
+            cov_summary = root / "coverage-summary.json"
+            cov_summary.write_text(
+                json.dumps(
+                    {
+                        "coverage": {"overallPercent": 92.5, "minThreshold": 85, "thresholdPassed": True},
+                        "tests": {"passed": 10, "total": 10, "failed": 0, "skipped": 0},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            dash_json = root / "out" / "dashboard.json"
+            dash_md = root / "out" / "dashboard.md"
+            gh_out = root / "gh_output.txt"
+            with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(gh_out)}):
+                with mock.patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "dashboard_report.py",
+                        "--score-json",
+                        str(score_json),
+                        "--score-md",
+                        str(score_md),
+                        "--gates",
+                        str(gates_json),
+                        "--features",
+                        str(root),
+                        "--coverage-summary",
+                        str(cov_summary),
+                        "--evaluated-families",
+                        "opf",
+                        "--tag-expression",
+                        "@mvp and @opf",
+                        "--out-json",
+                        str(dash_json),
+                        "--out-md",
+                        str(dash_md),
+                        str(res_dir / "TESTS-opf.xml"),
+                        str(root / "missing_ok.json"),
+                        str(root / "does-not-exist.xml"),
+                    ],
+                ):
+                    dashboard_report.main()
+
+            dash = json.loads(dash_json.read_text(encoding="utf-8"))
+            self.assertFalse(dash["shippable"])
+            self.assertIn("`92.50%`", dash_md.read_text(encoding="utf-8"))
+            self.assertIn("### `@gap` Scenarios", dash_md.read_text(encoding="utf-8"))
+            self.assertIn("shippable=false", gh_out.read_text(encoding="utf-8"))
+
+            empty_md = dashboard_report.render_comment_markdown(
+                "", {"evaluated_families": ["opf"], "shippable": True, "coverage_summary": {"overallPercent": None, "tests": {}}}
+            )
+            self.assertIn("fail-closed: `shippable=false`", empty_md)
+            self.assertIn("`N/A`", empty_md)
 
 
 if __name__ == "__main__":
