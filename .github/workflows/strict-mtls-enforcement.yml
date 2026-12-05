@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   strict-mtls:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - name: Checkout
