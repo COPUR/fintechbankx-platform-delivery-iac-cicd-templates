@@ -1,0 +1,53 @@
+{
+  "_comment": "Canonical COPUR repository inventory per MVP family verified via gh repo list COPUR and SHIPPABILITY/gates.json.",
+  "opf": {
+    "display_name": "Open Finance",
+    "repositories": [
+      "COPUR/fintechbankx-openfinance-consent-auth-service",
+      "COPUR/fintechbankx-openfinance-retail-data-personal-financial",
+      "COPUR/fintechbankx-lendingpayments-payment-orchestration-initiation-settlement",
+      "COPUR/fintechbankx-lendingpayments-payment-orchestration-recurring-mandates",
+      "COPUR/fintechbankx-openfinance-payee-metadata-payee-verification"
+    ]
+  },
+  "cbdc": {
+    "display_name": "CBDC / mBridge",
+    "repositories": [
+      "COPUR/enterprise-loan-management-system"
+    ]
+  },
+  "lend": {
+    "display_name": "Enhanced Loan Management",
+    "repositories": [
+      "COPUR/enhanced-loan-management",
+      "COPUR/fintechbankx-lendingpayments-loan-lifecycle-core"
+    ]
+  },
+  "evpnc": {
+    "display_name": "EV Plug and Charge",
+    "repositories": [
+      "COPUR/EV_PnC_Consent_registry",
+      "COPUR/EV_PnC_Consent_decision",
+      "COPUR/EV_PnC_Consent_testkit",
+      "COPUR/EV_PNC_invoicing",
+      "COPUR/EV_PNC_payments"
+    ]
+  },
+  "den": {
+    "display_name": "Digital Engagement Network",
+    "repositories": [
+      "COPUR/daily-ev-news-agent",
+      "COPUR/den-voice-synth",
+      "COPUR/den-media-renderer",
+      "COPUR/den-llm-gateway",
+      "COPUR/den-mail-dispatcher",
+      "COPUR/den-engagement-analytics"
+    ]
+  },
+  "msf": {
+    "display_name": "MSF Platform",
+    "repositories": [
+      "COPUR/MasruFi_Framework"
+    ]
+  }
+}

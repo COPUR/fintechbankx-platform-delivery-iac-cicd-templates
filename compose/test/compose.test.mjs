@@ -641,11 +641,11 @@ test("postgres gets the credential of every postgresql row and mongo-init that o
   for (const r of mongo) assert.equal(s["mongo-init"].environment[r.credVar], required(r.credVar));
 });
 
-test("mongo: MongoDB 7.0 pinned by full version tag, root credential from init-env, users from the re-runnable mongo-init one-shot", () => {
+test("mongo: MongoDB 8.0 pinned by full version tag and digest, root credential from init-env, users from the re-runnable mongo-init one-shot", () => {
   const s = composeDoc().services;
   const m = s.mongo;
   assert.ok(m, "mongo service missing");
-  assert.match(m.image, /^mongo:7\.0\.\d+$/, "the 7.0 line the open-finance services' CI uses, full version tag");
+  assert.match(m.image, /^mongo:8\.0\.\d+@sha256:[a-f0-9]{64}$/, "MongoDB 8.0 pinned by version tag and sha256 digest");
   assert.deepEqual([...m.profiles].sort(), ["openfinance", "services"]);
   assert.equal(m.environment.MONGO_INITDB_ROOT_PASSWORD, required("MONGO_ROOT_CRED"));
   assert.match(String(m.environment.MONGO_INITDB_ROOT_USERNAME), /^[a-z][a-z0-9-]+$/);

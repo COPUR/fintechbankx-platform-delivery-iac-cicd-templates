@@ -1,0 +1,91 @@
+name: Test & Coverage Summary
+description: >-
+  Parses JaCoCo XML, Vitest JSON/LCOV, pytest-cov XML/JSON, and Go coverage
+  profiles plus unit/integration/regression test results, renders a Markdown
+  summary into GITHUB_STEP_SUMMARY, and writes a structured coverage-summary.json
+  artifact for platform dashboards (P0-8 / P1-23).
+
+inputs:
+  title:
+    description: Heading for the Markdown step summary table.
+    required: false
+    default: Test & Coverage Summary
+  search-root:
+    description: Directory to recursively scan for coverage and test reports.
+    required: false
+    default: "."
+  summary-json-path:
+    description: Output path for the dashboard-consumable JSON summary artifact.
+    required: false
+    default: coverage-summary.json
+  min-coverage:
+    description: Optional minimum overall coverage percentage gate (empty skips threshold failure).
+    required: false
+    default: ""
+  fail-on-missing:
+    description: Fail the step if zero coverage reports are discovered.
+    required: false
+    default: "false"
+  write-step-summary:
+    description: Append rendered Markdown summary to GITHUB_STEP_SUMMARY when true.
+    required: false
+    default: "true"
+  repository:
+    description: Repository identifier recorded in coverage-summary.json.
+    required: false
+    default: ${{ github.repository }}
+  commit-sha:
+    description: Commit SHA recorded in coverage-summary.json.
+    required: false
+    default: ${{ github.sha }}
+  ref-name:
+    description: Branch or tag name recorded in coverage-summary.json.
+    required: false
+    default: ${{ github.ref_name }}
+
+outputs:
+  coverage-percent:
+    description: Overall measured coverage percentage (or 0.00 when missing).
+    value: ${{ steps.summarize.outputs.coverage-percent }}
+  total-tests:
+    description: Total discovered tests across all tiers.
+    value: ${{ steps.summarize.outputs.total-tests }}
+  unit-tests:
+    description: Discovered unit test count.
+    value: ${{ steps.summarize.outputs.unit-tests }}
+  integration-tests:
+    description: Discovered integration test count.
+    value: ${{ steps.summarize.outputs.integration-tests }}
+  regression-tests:
+    description: Discovered regression test count.
+    value: ${{ steps.summarize.outputs.regression-tests }}
+  failed-tests:
+    description: Total failed or errored tests.
+    value: ${{ steps.summarize.outputs.failed-tests }}
+  skipped-tests:
+    description: Total skipped or pending tests.
+    value: ${{ steps.summarize.outputs.skipped-tests }}
+  summary-json-path:
+    description: Path to the generated coverage-summary.json artifact.
+    value: ${{ steps.summarize.outputs.summary-json-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Summarize measured coverage & test counts
+      id: summarize
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        SUMMARY_TITLE: ${{ inputs.title }}
+        SEARCH_ROOT: ${{ inputs.search-root }}
+        SUMMARY_JSON_PATH: ${{ inputs.summary-json-path }}
+        MIN_COVERAGE: ${{ inputs.min-coverage }}
+        FAIL_ON_MISSING: ${{ inputs.fail-on-missing }}
+        WRITE_STEP_SUMMARY: ${{ inputs.write-step-summary }}
+        REPOSITORY: ${{ inputs.repository }}
+        COMMIT_SHA: ${{ inputs.commit-sha }}
+        REF_NAME: ${{ inputs.ref-name }}
+      run: |
+        set -euo pipefail
+        node "${ACTION_PATH}/coverage_summary.mjs"

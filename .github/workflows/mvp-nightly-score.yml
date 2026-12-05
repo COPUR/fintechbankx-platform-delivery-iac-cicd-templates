@@ -1,0 +1,159 @@
+name: mvp-nightly-score
+
+# Nightly MVP shippability aggregator (PLT-36):
+# Runs daily at 02:00 Asia/Dubai (22:00 UTC) and on workflow_dispatch.
+# Fetches latest default-branch coverage & Cucumber/JUnit artifacts across all
+# COPUR family MVP repositories (tools/family-repos.json), refreshes gates.json
+# fail-closed (requiring ALL repos in a family >= 85% coverage), invokes verbatim
+# tools/score.py over collected acceptance results, composes coverage-summary
+# over fetched product coverage artifacts, and publishes dashboard score JSON &
+# Markdown artifacts for t89u product dashboards.
+
+on:
+  schedule:
+    # 02:00 Asia/Dubai (UTC+4) == 22:00 UTC
+    - cron: "0 22 * * *"
+  workflow_dispatch:
+    inputs:
+      github-live:
+        description: Query live GitHub REST API for CI, Dependabot, and coverage/acceptance artifacts.
+        type: boolean
+        default: true
+      features-dir:
+        description: Path to .feature files (if checked out locally for JUnit tag fallback).
+        type: string
+        default: features
+      coverage-dir:
+        description: Directory where per-family/per-repo coverage artifacts live or are fetched.
+        type: string
+        default: out/nightly/coverage
+      results-dir:
+        description: Directory where per-family Cucumber JSON / JUnit XML artifacts live or are fetched.
+        type: string
+        default: out/nightly/results
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mvp-nightly-score-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  nightly-score:
+    name: delivery/mvp-nightly-score
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout platform repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Fetch latest family coverage & acceptance artifacts from COPUR repos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_LIVE: ${{ inputs.github-live }}
+          COVERAGE_DIR: ${{ inputs.coverage-dir || 'out/nightly/coverage' }}
+          RESULTS_DIR: ${{ inputs.results-dir || 'out/nightly/results' }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/nightly "$COVERAGE_DIR" "$RESULTS_DIR"
+          if [ "${GITHUB_LIVE:-true}" != "false" ]; then
+            PYTHONDONTWRITEBYTECODE=1 python3 tools/fetch_nightly_artifacts.py \
+              --family-map tools/family-repos.json \
+              --coverage-dir "$COVERAGE_DIR" \
+              --results-dir "$RESULTS_DIR" \
+              --manifest-out out/nightly/fetched-manifest.json
+          else
+            echo "github-live=false; using local artifacts in $COVERAGE_DIR and $RESULTS_DIR."
+          fi
+
+      - name: Refresh gates.json from CI, per-repo coverage (>= 85%), and Dependabot status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_LIVE: ${{ inputs.github-live }}
+          COVERAGE_DIR: ${{ inputs.coverage-dir || 'out/nightly/coverage' }}
+        run: |
+          set -euo pipefail
+          live_flag=()
+          if [ "${GITHUB_LIVE:-true}" != "false" ]; then
+            live_flag=(--github-live)
+          fi
+          PYTHONDONTWRITEBYTECODE=1 python3 tools/refresh_gates.py \
+            --gates gates.json \
+            --family-map tools/family-repos.json \
+            --coverage-dir "$COVERAGE_DIR" \
+            --out out/nightly/gates.json \
+            "${live_flag[@]}"
+
+      - name: Summarize fetched family coverage artifacts
+        uses: ./.github/actions/coverage-summary
+        with:
+          title: Nightly MVP Product Coverage Summary
+          search-root: ${{ inputs.coverage-dir || 'out/nightly/coverage' }}
+          summary-json-path: out/nightly/coverage-summary.json
+          fail-on-missing: "false"
+          write-step-summary: "true"
+
+      - name: Compute full MVP shippability dashboard score
+        env:
+          FEATURES_DIR: ${{ inputs.features-dir || 'features' }}
+          RESULTS_DIR: ${{ inputs.results-dir || 'out/nightly/results' }}
+        run: |
+          set -euo pipefail
+          declare -a result_args=()
+          if [ -d "$RESULTS_DIR" ]; then
+            while IFS= read -r -d '' f; do
+              result_args+=("$f")
+            done < <(find "$RESULTS_DIR" -type f \( -name '*.json' -o -name '*.xml' \) -print0 | sort -z)
+          fi
+
+          if [ "${#result_args[@]}" -gt 0 ]; then
+            PYTHONDONTWRITEBYTECODE=1 python3 tools/score.py \
+              --features "$FEATURES_DIR" \
+              --gates out/nightly/gates.json \
+              --by-phase \
+              --md out/nightly/score.md \
+              --json out/nightly/score.json \
+              "${result_args[@]}"
+            status_label="ok"
+          else
+            echo "::notice::No nightly Cucumber JSON or JUnit XML artifacts collected across COPUR repos; emitting fail-closed dashboard JSON."
+            status_label="no_acceptance_results"
+          fi
+
+          PYTHONDONTWRITEBYTECODE=1 python3 tools/dashboard_report.py \
+            --score-json out/nightly/score.json \
+            --score-md out/nightly/score.md \
+            --gates out/nightly/gates.json \
+            --features "$FEATURES_DIR" \
+            --coverage-summary out/nightly/coverage-summary.json \
+            --evaluated-families "opf,cbdc,lend,evpnc,den,msf" \
+            --tag-expression "@mvp" \
+            --status "$status_label" \
+            --out-json out/nightly/mvp-shippability-dashboard.json \
+            --out-md out/nightly/mvp-shippability-dashboard.md \
+            "${result_args[@]}"
+
+          cat out/nightly/mvp-shippability-dashboard.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish t89u dashboard score JSON and gate artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mvp-nightly-shippability-dashboard
+          path: |
+            out/nightly/mvp-shippability-dashboard.json
+            out/nightly/mvp-shippability-dashboard.md
+            out/nightly/score.json
+            out/nightly/score.md
+            out/nightly/gates.json
+            out/nightly/coverage-summary.json
+            out/nightly/fetched-manifest.json
+          if-no-files-found: warn
+          retention-days: 90
