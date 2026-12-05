@@ -1,0 +1,71 @@
+name: twelve-factor-lint
+
+# Reusable gate: Twelve-Factor III/VII/XI/XII/II static lint and compose safety check.
+# Supports legacy repositories via optional inputs.baseline-file.
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: >-
+          Runner label for the jobs that hold no cloud credentials. Empty = the caller
+          repository's CI_RUNNER variable, else ubuntu-latest.
+        type: string
+        default: ""
+      platform-repository:
+        type: string
+        default: COPUR/fintechbankx-platform-delivery-iac-cicd-templates
+      platform-ref:
+        type: string
+        default: main
+      baseline-file:
+        description: Optional path to a baseline file listing pre-existing legacy findings.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  twelve-factor:
+    name: ci/twelve-factor
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ inputs.platform-repository }}
+          ref: ${{ inputs.platform-ref }}
+          path: .fbx-platform
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
+      - name: Ensure ripgrep is available
+        run: |
+          set -euo pipefail
+          if ! command -v rg >/dev/null 2>&1; then
+            if command -v apt-get >/dev/null 2>&1; then
+              sudo apt-get update && sudo apt-get install -y --no-install-recommends ripgrep
+            else
+              echo "::error::ripgrep (rg) is required on this runner"
+              exit 1
+            fi
+          fi
+
+      - name: Run Twelve-Factor static lint
+        env:
+          BASELINE_FILE: ${{ inputs.baseline-file }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BASELINE_FILE" ]; then
+            bash .fbx-platform/scripts/ci/twelve-factor-lint.sh . --baseline "$BASELINE_FILE"
+          else
+            bash .fbx-platform/scripts/ci/twelve-factor-lint.sh .
+          fi
