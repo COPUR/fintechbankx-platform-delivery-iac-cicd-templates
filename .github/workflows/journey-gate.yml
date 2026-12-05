@@ -1,0 +1,131 @@
+name: journey-gate
+
+# E2E journey gate: docker compose up --wait, same-origin check, then Playwright UI journey.
+# Intended for PRs that touch Dockerfile*, compose*.y*ml, .env.example, auth, redirects, or ports.
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: >-
+          Runner label for the jobs that hold no cloud credentials. Empty = the caller
+          repository's CI_RUNNER variable, else ubuntu-latest.
+        type: string
+        default: ""
+      compose-file:
+        type: string
+        default: compose.yml
+      env-example:
+        type: string
+        default: .env.example
+      health-url:
+        type: string
+        default: "http://localhost:${HOST_PORT}/health"
+      journey-command:
+        description: "Playwright journey command (e.g. npx playwright test --grep @smoke)"
+        type: string
+        required: true
+      working-directory:
+        type: string
+        default: .
+      timeout-minutes:
+        type: number
+        default: 20
+
+permissions:
+  contents: read
+
+jobs:
+  journey:
+    name: ci/journey-gate
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Generate env (ephemeral per run, never persisted)
+        env:
+          ENV_EXAMPLE: ${{ inputs.env-example }}
+        run: |
+          set -euo pipefail
+          cp "$ENV_EXAMPLE" .env
+          auth_pass="$(openssl rand -hex 16)"
+          echo "::add-mask::${auth_pass}"
+          printf '%s=%s\n' "LOCAL_ADMIN_PASSWORD" "$auth_pass" >> .env
+          umask 077
+          printf '%s\n' "$auth_pass" > .auth-pass
+
+      - name: Compose up (wait for health)
+        env:
+          COMPOSE_FILE: ${{ inputs.compose-file }}
+        run: docker compose -f "$COMPOSE_FILE" --env-file .env up -d --build --wait --wait-timeout 300
+
+      - name: Same-origin redirect check
+        env:
+          HEALTH_URL: ${{ inputs.health-url }}
+        run: |
+          set -euo pipefail
+          set -a
+          # shellcheck disable=SC1091
+          . ./.env
+          set +a
+          target_url="${HEALTH_URL/http:\/\/localhost:\$\{HOST_PORT\}\/health/http://localhost:${HOST_PORT}/}"
+          final=$(curl -sSIL --max-redirs 5 -o /dev/null -w '%{url_effective}' "$target_url")
+          case "$final" in
+            "http://localhost:${HOST_PORT}/"*)
+              echo "same origin OK: $final"
+              ;;
+            *)
+              echo "FAIL redirected off origin: $final"
+              exit 1
+              ;;
+          esac
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: lts/*
+
+      - name: UI journey (Playwright, through the browser)
+        env:
+          JOURNEY_COMMAND: ${{ inputs.journey-command }}
+        run: |
+          set -euo pipefail
+          set -a
+          # shellcheck disable=SC1091
+          . ./.env
+          set +a
+          export BASE_URL="http://localhost:${HOST_PORT}"
+          npm ci
+          npx playwright install --with-deps chromium
+          bash -euo pipefail -c "$JOURNEY_COMMAND"
+
+      - name: Collect logs on failure
+        if: failure()
+        env:
+          COMPOSE_FILE: ${{ inputs.compose-file }}
+        run: docker compose -f "$COMPOSE_FILE" logs --no-color --tail 300 > compose-logs.txt || true
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: journey-artifacts
+          path: |
+            playwright-report
+            test-results
+            compose-logs.txt
+          if-no-files-found: ignore
+
+      - name: Tear down stack and remove ephemeral secrets
+        if: always()
+        env:
+          COMPOSE_FILE: ${{ inputs.compose-file }}
+        run: |
+          docker compose -f "$COMPOSE_FILE" down -v || true
+          rm -f .env .auth-pass compose-logs.txt
