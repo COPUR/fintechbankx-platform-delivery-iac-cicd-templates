@@ -205,6 +205,14 @@ Pinning (supply chain):
   `**/*.accepted-breaking.txt` in the provider repo's `CODEOWNERS`).
 - `db-migration-verify`: `schema` = `sc_<ctx>_<cap>`; migrations are
   discovered from `*/db/migration/V*.sql`.
+- `coverage-summary` ([.github/actions/coverage-summary](../../.github/actions/coverage-summary/action.yml),
+  P0-8 / `PLT-92`): self-contained composite action parsing JaCoCo XML
+  (`jacocoTestReport.xml`, `jacoco.xml`), Vitest (`coverage-summary.json`,
+  `lcov.info`), `pytest-cov` (`coverage.xml`, `coverage.json`), and Go cover
+  (`coverage.out`, `go tool cover -func`) plus JUnit XML, Vitest JSON, and
+  `go test -json` unit/integration/regression counts; appends a Markdown table
+  to `$GITHUB_STEP_SUMMARY`, writes `coverage-summary.json` (`P1-23`), and
+  supports optional `min-coverage` and `fail-on-missing` gates.
 
 ## 4. AWS and GitHub setup per service (owned by terraform-modules / service squads)
 
