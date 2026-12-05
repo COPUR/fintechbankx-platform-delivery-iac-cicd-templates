@@ -188,7 +188,7 @@ test("new reusable quality-gate workflows enforce least-privilege permissions, p
 
   const journeyWf = YAML.parse(fs.readFileSync(path.join(repo, ".github/workflows/journey-gate.yml"), "utf8"));
   const journeyRaw = fs.readFileSync(path.join(repo, ".github/workflows/journey-gate.yml"), "utf8");
-  assert.equal(/[A-Za-z0-9_.-]*password['"`]?\s*[:=]/i.test(journeyRaw), false, "journey-gate.yml must not trigger secret-pattern-scan password= matcher");
+  assert.equal(/[A-Za-z0-9_.-]*password['"`]?\s*[:=]/i.test(journeyRaw), false, "journey-gate.yml must not trigger secret-pattern-scan");
   const journeySteps = journeyWf.jobs.journey.steps;
   const cleanup = journeySteps.find((s) => s.if === "always()" && typeof s.run === "string" && s.run.includes("down") && s.run.includes(".auth-pass"));
   assert.ok(cleanup, "journey-gate.yml must clean up compose stack, .env, and .auth-pass in an always() step");
