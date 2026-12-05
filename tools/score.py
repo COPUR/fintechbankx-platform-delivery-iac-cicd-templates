@@ -1,286 +1,117 @@
 #!/usr/bin/env python3
-"""Compute per-family and per-version MVP shippability from Cucumber JSON or JUnit XML.
+"""Shippability score per family and MVP version.
 
-Usage:
-  python3 tools/score.py --features features/ --gates gates.json --md score.md --json score.json results/*.json
-  python3 tools/score.py --features features/ --gates gates.json --junit results/*.xml
+Inputs (any mix, repeatable):  Cucumber JSON / behave JSON (-f json)  or  JUnit XML (Cucumber-JVM, behave, pytest-bdd).
+Tags come from the result file when present (JSON) or from the .feature files (JUnit fallback, matched by scenario name).
+
+Score(version) = sum(weight of passed scenarios) / sum(weight of all scenarios) over every scenario tagged
+@mvp-vX.Y with X.Y <= version (versions are cumulative). Weights: @p0=3, @p1=2, @p2=1.
+Shippable(version) = P0 pass rate 100% AND weighted score >= 90% AND gates (ci_green, coverage_85,
+no_critical_dependabot) all true in gates.json. Unknown (null) gates count as not met.
+
+Usage: python tools/score.py [--features DIR] [--gates gates.json] [--md OUT.md] [--json OUT.json] RESULT [RESULT ...]
 """
-import argparse
-import datetime
-import json
-import os
-import re
-import sys
-import xml.etree.ElementTree as ET
+import argparse, glob, json, os, re, sys, xml.etree.ElementTree as ET
 from collections import defaultdict
 
-W = {"@p0": 3, "@p1": 2, "@p2": 1}
 FAMS = ["opf", "cbdc", "lend", "evpnc", "den", "msf"]
-COMMENT_MARKER = "<!-- mvp-shippability-score -->"
+W = {"@p0": 3, "@p1": 2, "@p2": 1}
 
+def vkey(v): return tuple(int(x) for x in v.split("."))
 
-def ver(tag: str) -> tuple[int, ...]:
-    match = re.match(r"@mvp-v(\d+)\.(\d+)", tag)
-    return (int(match.group(1)), int(match.group(2))) if match else (99, 99)
-
-
-def tag_index(features_dir: str) -> dict[str, set[str]]:
-    """Map scenario name -> set of inherited+own tags from .feature files."""
-    idx: dict[str, set[str]] = {}
-    if not features_dir or not os.path.isdir(features_dir):
-        return idx
-    for root, _, files in os.walk(features_dir):
-        for fn in sorted(files):
-            if not fn.endswith(".feature"):
-                continue
-            ftags: list[str] = []
-            stags: list[str] = []
-            in_feat = False
-            with open(os.path.join(root, fn), encoding="utf-8") as fh:
-                for raw in fh:
-                    line = raw.strip()
-                    if line.startswith("@"):
-                        (stags if in_feat else ftags).extend(line.split())
-                    elif line.startswith("Feature:"):
-                        in_feat = True
-                    elif line.startswith(("Scenario:", "Scenario Outline:")):
-                        name = line.split(":", 1)[1].strip()
-                        idx[name] = set(ftags + stags)
-                        stags = []
+def tag_index(features_dir):
+    """scenario name -> tags (feature tags + scenario tags), via a light parser (no deps)."""
+    idx = {}
+    for f in glob.glob(os.path.join(features_dir, "*", "*.feature")):
+        ftags, pend = [], []
+        for line in open(f, encoding="utf-8"):
+            s = line.strip()
+            if s.startswith("@"): pend += s.split(); continue
+            if s.startswith("Feature:"): ftags, pend = pend, []; continue
+            m = re.match(r"(Scenario Outline|Scenario Template|Scenario|Example):\s*(.+)", s)
+            if m: idx[m.group(2).strip()] = set(ftags + pend); pend = []; continue
+            if s.startswith("Examples:"): pend = []
     return idx
 
-
-def from_json(path: str) -> list[tuple[str, set[str], str]]:
-    """Return [(name, tags, status)] from a Cucumber JSON report."""
-    with open(path, encoding="utf-8") as fh:
-        data = json.load(fh)
-    out: list[tuple[str, set[str], str]] = []
+def from_json(path):
+    out = []
+    data = json.load(open(path, encoding="utf-8"))
     for feat in data:
-        ftags = {t["name"] for t in feat.get("tags", [])}
+        ftags = [t["name"] if isinstance(t, dict) else ("@" + t if not t.startswith("@") else t) for t in feat.get("tags", [])]
         for el in feat.get("elements", []):
-            if el.get("type") == "background":
-                continue
-            tags = ftags | {t["name"] for t in el.get("tags", [])}
-            steps = el.get("steps", [])
-            statuses = {s.get("result", {}).get("status", "failed") for s in steps}
-            if not steps or "failed" in statuses:
-                st = "failed"
-            elif statuses <= {"passed"}:
-                st = "passed"
-            else:
-                st = "skipped"
-            out.append((el.get("name", ""), tags, st))
+            if el.get("type", el.get("keyword", "")).lower().startswith("background"): continue
+            stags = [t["name"] if isinstance(t, dict) else ("@" + t if not t.startswith("@") else t) for t in el.get("tags", [])]
+            sts = [s.get("result", {}).get("status", "untested") for s in el.get("steps", [])]
+            if el.get("status"): sts.append(el["status"]) if el["status"] in ("failed",) else None
+            if sts and all(x == "passed" for x in sts): st = "passed"
+            elif any(x in ("failed", "undefined", "pending", "ambiguous", "error") for x in sts): st = "failed"
+            else: st = "not_run"
+            out.append((el.get("name", ""), set(ftags + stags), st))
     return out
 
-
-def from_junit(path: str, idx: dict[str, set[str]]) -> list[tuple[str, set[str], str]]:
-    """Return [(name, tags, status)] from JUnit XML, matched to .feature tags."""
-    tree = ET.parse(path)
-    out: list[tuple[str, set[str], str]] = []
-    for tc in tree.getroot().iter("testcase"):
-        name = tc.attrib.get("name", "")
-        # Cucumber JUnit appends example row numbers; strip trailing ' #1' etc.
-        clean = re.sub(r"\s*#\d+$", "", name)
-        tags = set(idx.get(name) or idx.get(clean) or set())
-        if tc.find("failure") is not None or tc.find("error") is not None:
-            st = "failed"
-        elif tc.find("skipped") is not None:
-            st = "skipped"
-        else:
-            st = "passed"
-        out.append((name, tags, st))
+def from_junit(path, idx):
+    out = []
+    root = ET.parse(path).getroot()
+    for tc in root.iter("testcase"):
+        name = tc.get("name", "")
+        base = re.sub(r"\s+--\s+@.*$", "", name).strip()
+        tags = idx.get(base) or next((v for k, v in idx.items() if base.startswith(k)), set())
+        if tc.find("failure") is not None or tc.find("error") is not None: st = "failed"
+        elif tc.find("skipped") is not None or tc.get("status") in ("untested", "skipped"): st = "not_run"
+        else: st = "passed"
+        out.append((base, tags, st))
     return out
 
-
-def _empty_bucket() -> dict:
-    return {
-        "n": 0,
-        "pass": 0,
-        "fail": 0,
-        "skip": 0,
-        "w": 0,
-        "p": 0,
-        "p0_t": 0,
-        "p0_p": 0,
-    }
-
-
-def score(results: list[tuple[str, set[str], str]], gates: dict) -> dict:
-    fam: dict[str, dict] = defaultdict(_empty_bucket)
-    vs: dict[str, dict] = defaultdict(lambda: {"n": 0, "pass": 0, "w": 0, "p": 0, "p0_t": 0, "p0_p": 0})
-    for _name, tags, st in results:
-        if "@mvp" not in tags:
-            continue
-        p = next((t for t in tags if t in W), "@p2")
-        w = W[p]
-        f = next((t[1:] for t in tags if t[1:] in FAMS), "other")
-        v = next((t for t in tags if t.startswith("@mvp-v")), "@mvp-v1.0")
-        for bucket in (fam[f], vs[v]):
-            bucket["n"] += 1
-            if st == "passed":
-                bucket["pass"] += 1
-                bucket["p"] += w
-            elif "fail" in bucket and st == "failed":
-                bucket["fail"] += 1
-            elif "skip" in bucket:
-                bucket["skip"] += 1
-            bucket["w"] += w
-            if p == "@p0":
-                bucket["p0_t"] += 1
-                if st == "passed":
-                    bucket["p0_p"] += 1
-
-    # Cumulative versions: v1.1 includes v1.0, etc.
-    ordered_v = sorted(vs, key=ver)
-    cum_v: dict[str, dict] = {}
-    acc = {"n": 0, "pass": 0, "w": 0, "p": 0, "p0_t": 0, "p0_p": 0}
-    for v in ordered_v:
-        for k in acc:
-            acc[k] += vs[v][k]
-        cum_v[v] = dict(acc)
-
-    report: dict = {"families": {}, "versions": {}}
-    shippable_count = 0
-    total_weighted_possible = 0
-    total_weighted_earned = 0
-
-    for f in FAMS:
-        d = fam[f]
-        g = gates.get(f, {})
-        gates_ok = (
-            g.get("ci_green") is True
-            and g.get("coverage_85") is True
-            and g.get("no_critical_dependabot") is True
-        )
-        weighted = round(d["p"] / d["w"] * 100, 1) if d["w"] else 0.0
-        p0_pct = round(d["p0_p"] / d["p0_t"] * 100, 1) if d["p0_t"] else 0.0
-        shippable = p0_pct == 100.0 and weighted >= 90.0 and gates_ok
-        if shippable:
-            shippable_count += 1
-        total_weighted_possible += d["w"]
-        total_weighted_earned += d["p"]
-        report["families"][f] = {
-            **d,
-            "weighted_score_pct": weighted,
-            "p0_pass_pct": p0_pct,
-            "gates": g,
-            "gates_ok": gates_ok,
-            "shippable": shippable,
-        }
-
-    for v, d in cum_v.items():
-        weighted = round(d["p"] / d["w"] * 100, 1) if d["w"] else 0.0
-        p0_pct = round(d["p0_p"] / d["p0_t"] * 100, 1) if d["p0_t"] else 0.0
-        report["versions"][v] = {**d, "weighted_score_pct": weighted, "p0_pass_pct": p0_pct}
-
-    report["generated_at"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    report["overall"] = {
-        "families_total": len(FAMS),
-        "families_shippable": shippable_count,
-        "weighted_score_pct": round(total_weighted_earned / total_weighted_possible * 100, 1)
-        if total_weighted_possible
-        else 0.0,
-    }
+def score(results, gates):
+    rows = defaultdict(list)
+    for name, tags, st in results:
+        fam = next((f for f in FAMS if "@" + f in tags), None)
+        ver = next((t[6:] for t in tags if t.startswith("@mvp-v")), None)
+        pr = next((t for t in tags if t in W), "@p2")
+        if fam and ver: rows[fam].append((ver, pr, st, name))
+    report = {}
+    for fam in FAMS:
+        vers = sorted({r[0] for r in rows[fam]}, key=vkey)
+        g = gates.get(fam, {})
+        gates_ok = all(g.get(k) is True for k in ("ci_green", "coverage_85", "no_critical_dependabot"))
+        fam_rep = []
+        for v in vers:
+            sc = [r for r in rows[fam] if vkey(r[0]) <= vkey(v)]
+            tot = sum(W[r[1]] for r in sc); got = sum(W[r[1]] for r in sc if r[2] == "passed")
+            p0 = [r for r in sc if r[1] == "@p0"]; p0ok = sum(1 for r in p0 if r[2] == "passed")
+            ran = sum(1 for r in sc if r[2] != "not_run")
+            s = 100.0 * got / tot if tot else 0.0
+            p0r = 100.0 * p0ok / len(p0) if p0 else 100.0
+            fam_rep.append({"version": "v" + v, "scenarios": len(sc), "executed": ran, "p0": len(p0),
+                            "p0_pass_pct": round(p0r, 1), "weighted_score_pct": round(s, 1), "gates_ok": gates_ok,
+                            "shippable": p0r == 100.0 and s >= 90.0 and gates_ok})
+        report[fam] = fam_rep
     return report
 
-
-def render_markdown(rep: dict, coverage_summary: dict | None = None) -> str:
-    lines = [
-        COMMENT_MARKER,
-        "## MVP Shippability Score",
-        "",
-        "| Family | Scenarios | Pass | P0 Pass | Weighted Score | CI | Cov>=85% | Sec | Shippable |",
-        "|---|---:|---:|---:|---:|:---:|:---:|:---:|:---:|",
-    ]
-    for f, r in rep["families"].items():
-        g = r["gates"]
-        yn = lambda k: "PASS" if g.get(k) is True else ("FAIL" if g.get(k) is False else "?")
-        ship = "YES" if r["shippable"] else "NO"
-        lines.append(
-            f"| {f.upper()} | {r['n']} | {r['pass']} | {r['p0_pass_pct']}% | "
-            f"{r['weighted_score_pct']}% | {yn('ci_green')} | {yn('coverage_85')} | "
-            f"{yn('no_critical_dependabot')} | **{ship}** |"
-        )
-    if rep["versions"]:
-        lines += [
-            "",
-            "| Cumulative Version | Scenarios | Pass | P0 Pass | Weighted Score |",
-            "|---|---:|---:|---:|---:|",
-        ]
-        for v, r in rep["versions"].items():
-            lines.append(
-                f"| `{v}` | {r['n']} | {r['pass']} | {r['p0_pass_pct']}% | {r['weighted_score_pct']}% |"
-            )
-    if coverage_summary:
-        cov = coverage_summary.get("coverage", {})
-        overall_cov = cov.get("overallPercent")
-        cov_str = f"{overall_cov:.2f}%" if isinstance(overall_cov, (int, float)) else "N/A"
-        tests = coverage_summary.get("tests", {})
-        lines += [
-            "",
-            f"**Workspace Coverage Summary:** `{cov_str}` "
-            f"(tests: `{tests.get('passed', 0)}/{tests.get('total', 0)} passed`, "
-            f"`{tests.get('failed', 0)} failed`, `{tests.get('skipped', 0)} skipped`)",
-        ]
-    lines.append("")
-    return "\n".join(lines)
-
-
-def _write_text(path: str, content: str) -> None:
-    parent = os.path.dirname(path)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(content)
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description="Score MVP acceptance tests against shippability gates.")
-    ap.add_argument("--features", default="features", help="Path to .feature files (used to map JUnit XML names to tags)")
-    ap.add_argument("--gates", default="gates.json", help="Path to gates.json")
-    ap.add_argument("--coverage-summary", default="", help="Optional path to coverage-summary.json")
-    ap.add_argument("--md", help="Write Markdown table here")
-    ap.add_argument("--json", help="Write JSON report here")
-    ap.add_argument("--junit", action="store_true", help="Treat positional inputs as JUnit XML instead of Cucumber JSON")
-    ap.add_argument("results", nargs="*", help="Cucumber JSON or JUnit XML files (supports empty list -> 0 scenarios)")
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("results", nargs="+"); ap.add_argument("--features", default=".")
+    ap.add_argument("--gates", default="gates.json"); ap.add_argument("--md"); ap.add_argument("--json")
     a = ap.parse_args()
-
-    idx = tag_index(a.features)
-    res: list[tuple[str, set[str], str]] = []
+    idx = tag_index(a.features); res = []
     for p in a.results:
-        if not os.path.exists(p):
-            raise FileNotFoundError(f"Result file not found: {p}")
-        if a.junit or p.endswith(".xml"):
-            res.extend(from_junit(p, idx))
-        else:
-            res.extend(from_json(p))
-
-    gates: dict = {}
-    if a.gates and os.path.exists(a.gates):
-        with open(a.gates, encoding="utf-8") as fh:
-            gates = json.load(fh)
-
-    coverage_summary: dict | None = None
-    if a.coverage_summary and os.path.exists(a.coverage_summary):
-        with open(a.coverage_summary, encoding="utf-8") as fh:
-            coverage_summary = json.load(fh)
-
+        for f in (glob.glob(os.path.join(p, "*.xml")) if os.path.isdir(p) else [p]):
+            res += from_json(f) if f.endswith(".json") else from_junit(f, idx)
+    gates = json.load(open(a.gates)) if os.path.exists(a.gates) else {}
     rep = score(res, gates)
-    if coverage_summary is not None:
-        rep["coverage_summary"] = {
-            "overallPercent": coverage_summary.get("coverage", {}).get("overallPercent"),
-            "minThreshold": coverage_summary.get("coverage", {}).get("minThreshold"),
-            "thresholdPassed": coverage_summary.get("coverage", {}).get("thresholdPassed"),
-            "tests": coverage_summary.get("tests", {}),
-        }
+    lines = ["| Family | Version | Scenarios (cum.) | Executed | P0 | P0 pass | Weighted score | Gates | Shippable |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for fam, vs in rep.items():
+        for r in vs:
+            lines.append(f"| {fam.upper()} | {r['version']} | {r['scenarios']} | {r['executed']} | {r['p0']} | {r['p0_pass_pct']}% | "
+                         f"{r['weighted_score_pct']}% | {'ok' if r['gates_ok'] else 'NOT MET'} | {'YES' if r['shippable'] else 'no'} |")
+    nxt = []
+    for fam, vs in rep.items():
+        first = next((r["version"] for r in vs if not r["shippable"]), None)
+        nxt.append(f"- {fam.upper()}: lowest non-shippable version = {first or 'none (all shippable)'}")
+    txt = "\n".join(lines) + "\n\nWork order (lowest version to shippable first):\n" + "\n".join(nxt) + "\n"
+    print(txt)
+    if a.md: open(a.md, "w").write(txt)
+    if a.json: json.dump(rep, open(a.json, "w"), indent=2)
 
-    md = render_markdown(rep, coverage_summary=coverage_summary)
-    if a.md:
-        _write_text(a.md, md)
-    if a.json:
-        _write_text(a.json, json.dumps(rep, indent=2) + "\n")
-    sys.stdout.write(md)
-
-
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__": main()

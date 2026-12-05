@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Refresh gates.json from CI workflow status, coverage >= 85%, and Dependabot alerts.
+"""Refresh gates.json from CI workflow status, per-repo coverage >= 85%, and Dependabot alerts.
 
 Fail-closed by design:
+- Every repository in a family must individually meet coverage >= 85% (all >= threshold,
+  never averaged across repos or modules).
 - Unverified or unreachable signals stay ``null`` (never coerced to ``true``).
 - Never logs credentials or passes untrusted strings to a shell.
 """
@@ -50,7 +52,6 @@ def _jacoco_line_pct(xml_path: Path) -> float | None:
         root = ET.parse(xml_path).getroot()
     except (ET.ParseError, OSError):
         return None
-    # Prefer top-level <counter type="LINE" .../> on <report>
     for child in root:
         if child.tag == "counter" and child.attrib.get("type") == "LINE":
             covered = int(child.attrib.get("covered", 0))
@@ -60,31 +61,88 @@ def _jacoco_line_pct(xml_path: Path) -> float | None:
     return None
 
 
-def evaluate_local_coverage(family: str, coverage_dir: Path | None, threshold: float = 85.0) -> tuple[bool | None, str]:
+def _evaluate_dir_coverage(target_dir: Path, threshold: float) -> tuple[bool | None, str]:
+    """Evaluate all coverage reports in one repo directory; every report must be >= threshold."""
+    summary = target_dir / "coverage-summary.json"
+    if summary.is_file():
+        try:
+            data = json.loads(summary.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None, f"error({summary.name})"
+        pct = data.get("coverage", {}).get("overallPercent")
+        if isinstance(pct, (int, float)):
+            return pct >= threshold, f"{pct:.2f}%"
+        return None, f"missing-pct({summary.name})"
+
+    pcts = [p for xml in sorted(target_dir.rglob("jacoco*.xml")) if (p := _jacoco_line_pct(xml)) is not None]
+    if pcts:
+        # Every report must satisfy threshold individually; never average across modules.
+        return all(p >= threshold for p in pcts), f"jacoco-min={min(pcts):.2f}%"
+
+    for cov_file in sorted(target_dir.rglob("coverage-summary*.json")):
+        try:
+            data = json.loads(cov_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        pct = data.get("coverage", {}).get("overallPercent")
+        if isinstance(pct, (int, float)):
+            return pct >= threshold, f"{pct:.2f}%"
+
+    return None, "unverified"
+
+
+def _combine_bool(values: list[bool | None]) -> bool | None:
+    if not values:
+        return None
+    if any(v is False for v in values):
+        return False
+    if all(v is True for v in values):
+        return True
+    return None
+
+
+def evaluate_local_coverage(
+    family: str,
+    coverage_dir: Path | None,
+    threshold: float = 85.0,
+    repositories: list[str] | None = None,
+) -> tuple[bool | None, str]:
+    """Require ALL repos in the family (or all discovered family reports) to meet >= threshold."""
     if coverage_dir is None or not coverage_dir.is_dir():
         return None, "coverage=unverified(no-dir)"
 
-    candidates = [
-        coverage_dir / family / "coverage-summary.json",
-        coverage_dir / f"{family}-coverage-summary.json",
-    ]
-    for path in candidates:
-        if path.is_file():
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                return None, f"coverage=error({path.name})"
-            pct = data.get("coverage", {}).get("overallPercent")
-            if isinstance(pct, (int, float)):
-                return pct >= threshold, f"coverage={pct:.2f}%"
-            return None, f"coverage=missing-pct({path.name})"
+    repos = list(repositories or [])
+    if repos:
+        per_repo_results: list[bool | None] = []
+        notes: list[str] = []
+        for repo in repos:
+            repo_name = repo.split("/", 1)[-1]
+            repo_dir = coverage_dir / family / repo_name
+            if not repo_dir.is_dir():
+                repo_dir = coverage_dir / family / repo.replace("/", "__")
+            if repo_dir.is_dir():
+                ok, note = _evaluate_dir_coverage(repo_dir, threshold)
+            else:
+                ok, note = None, "missing-repo-dir"
+            per_repo_results.append(ok)
+            notes.append(f"{repo_name}:{note}")
+        combined = _combine_bool(per_repo_results)
+        return combined, f"coverage=({','.join(notes)})"
 
     family_dir = coverage_dir / family
     if family_dir.is_dir():
-        pcts = [p for xml in sorted(family_dir.rglob("jacoco*.xml")) if (p := _jacoco_line_pct(xml)) is not None]
-        if pcts:
-            avg_pct = sum(pcts) / len(pcts)
-            return avg_pct >= threshold, f"jacoco={avg_pct:.2f}%"
+        ok, note = _evaluate_dir_coverage(family_dir, threshold)
+        return ok, f"coverage={note}"
+
+    flat_summary = coverage_dir / f"{family}-coverage-summary.json"
+    if flat_summary.is_file():
+        try:
+            data = json.loads(flat_summary.read_text(encoding="utf-8"))
+            pct = data.get("coverage", {}).get("overallPercent")
+            if isinstance(pct, (int, float)):
+                return pct >= threshold, f"coverage={pct:.2f}%"
+        except (OSError, json.JSONDecodeError):
+            return None, f"coverage=error({flat_summary.name})"
 
     return None, "coverage=unverified"
 
@@ -140,16 +198,6 @@ def evaluate_repo_dependabot(api_base: str, repo: str, token: str | None) -> tup
     return None, f"{repo}:dependabot-http-{status}"
 
 
-def _combine_bool(values: list[bool | None]) -> bool | None:
-    if not values:
-        return None
-    if any(v is False for v in values):
-        return False
-    if all(v is True for v in values):
-        return True
-    return None
-
-
 def refresh_gates(
     base_gates: dict,
     family_repos: dict,
@@ -169,7 +217,12 @@ def refresh_gates(
         repos = list(family_repos.get(fam, {}).get("repositories", []))
         evidence_parts: list[str] = [f"refreshed={now}"]
 
-        cov_bool, cov_note = evaluate_local_coverage(fam, coverage_dir, threshold=coverage_threshold)
+        cov_bool, cov_note = evaluate_local_coverage(
+            fam,
+            coverage_dir,
+            threshold=coverage_threshold,
+            repositories=repos,
+        )
         evidence_parts.append(cov_note)
 
         ci_bool: bool | None = prev.get("ci_green")
@@ -195,7 +248,6 @@ def refresh_gates(
         if cov_bool is not None:
             resolved_cov: bool | None = cov_bool
         else:
-            # Fail closed unless local artifact verified >= threshold (or kept explicit offline input)
             resolved_cov = None if github_live else prev.get("coverage_85")
 
         updated[fam] = {
@@ -211,7 +263,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Refresh MVP gates.json for nightly scoring.")
     ap.add_argument("--gates", default="gates.json", help="Input baseline gates.json")
     ap.add_argument("--family-map", default="tools/family-repos.json", help="Path to family-repos.json")
-    ap.add_argument("--coverage-dir", default="", help="Optional directory containing per-family coverage artifacts")
+    ap.add_argument("--coverage-dir", default="", help="Optional directory containing per-family/per-repo coverage artifacts")
     ap.add_argument("--github-live", action="store_true", help="Query GitHub REST API for live CI & Dependabot status")
     ap.add_argument("--api-base", default="https://api.github.com", help="GitHub REST API base URL")
     ap.add_argument("--min-coverage", type=float, default=85.0, help="Coverage threshold percent (default: 85.0)")

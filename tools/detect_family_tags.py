@@ -99,9 +99,16 @@ def main() -> None:
     out_list.write_text("\n".join(changed_features) + ("\n" if changed_features else ""), encoding="utf-8")
 
     gh_out = os.environ.get("GITHUB_OUTPUT")
+    merged_families: list[str] = []
+    if args.family.strip().lower() in VALID_FAMILIES:
+        merged_families.append(args.family.strip().lower())
+    for fam in touched:
+        if fam not in merged_families:
+            merged_families.append(fam)
+
     lines = [
         f"tag_expression={tag_expr}",
-        f"families={','.join(touched) if touched else args.family.strip().lower()}",
+        f"families={','.join(merged_families)}",
         f"changed_features_count={len(changed_features)}",
         f"changed_features_file={out_list}",
     ]

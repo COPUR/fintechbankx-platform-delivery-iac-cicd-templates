@@ -9,8 +9,9 @@ name: regression
 #      change on a pull request (or when lint-all-features is true).
 #   3. Executes optional test-command with MVPREG_TAGS / CUCUMBER_FILTER_TAGS
 #      and uploads Cucumber JSON + JUnit XML artifacts.
-#   4. Composes .github/actions/coverage-summary and runs tools/score.py to
-#      compute weighted shippability scores and publish Markdown + JSON reports.
+#   4. Composes .github/actions/coverage-summary, invokes verbatim tools/score.py,
+#      and computes evaluated-family shippability + @gap telemetry via
+#      tools/dashboard_report.py.
 #   5. On pull requests (when post-pr-comment is true), posts/updates the
 #      Markdown shippability score table on the PR.
 #
@@ -101,7 +102,7 @@ on:
         type: string
         default: mvp-regression-results
       score-artifact-name:
-        description: Artifact name for generated score.md, score.json, and coverage-summary.json.
+        description: Artifact name for generated score.md, score.json, dashboard.json, and coverage-summary.json.
         type: string
         default: mvp-shippability-score
 
@@ -110,7 +111,7 @@ on:
         description: Resolved Cucumber tag expression used for this run.
         value: ${{ jobs.regression.outputs.tag-expression }}
       shippable:
-        description: True if at least one family is shippable, else false.
+        description: True iff every evaluated/touched family in this run meets shippability gates, else false.
         value: ${{ jobs.regression.outputs.shippable }}
 
 permissions:
@@ -284,6 +285,10 @@ jobs:
           INPUT_GATES: ${{ inputs.gates-file }}
           DEFAULT_GATES: ${{ github.workspace }}/.fbx-platform/gates.json
           SCORE_SCRIPT: ${{ github.workspace }}/.fbx-platform/tools/score.py
+          DASHBOARD_SCRIPT: ${{ github.workspace }}/.fbx-platform/tools/dashboard_report.py
+          EVALUATED_FAMILIES: ${{ steps.detect.outputs.families || inputs.family }}
+          TAG_EXPR: ${{ steps.detect.outputs.tag_expression }}
+          RESULT_COUNT: ${{ steps.collect-results.outputs.count }}
         run: |
           set -euo pipefail
           cd "$WORK_DIR"
@@ -309,23 +314,33 @@ jobs:
             cov_arg=(--coverage-summary ".fbx-regression/coverage-summary.json")
           fi
 
-          PYTHONDONTWRITEBYTECODE=1 python3 "$SCORE_SCRIPT" \
-            --features "$FEATURES_DIR" \
+          if [ "${#result_args[@]}" -gt 0 ]; then
+            PYTHONDONTWRITEBYTECODE=1 python3 "$SCORE_SCRIPT" \
+              --features "$FEATURES_DIR" \
+              --gates "$gates_path" \
+              --md ".fbx-regression/score.md" \
+              --json ".fbx-regression/score.json" \
+              "${result_args[@]}"
+            status_label="ok"
+          else
+            echo "::notice::No Cucumber JSON or JUnit XML files found to score (fail-closed shippable=false)."
+            status_label="no_acceptance_results"
+          fi
+
+          PYTHONDONTWRITEBYTECODE=1 python3 "$DASHBOARD_SCRIPT" \
+            --score-json ".fbx-regression/score.json" \
+            --score-md ".fbx-regression/score.md" \
             --gates "$gates_path" \
+            --features "$FEATURES_DIR" \
+            --evaluated-families "$EVALUATED_FAMILIES" \
+            --tag-expression "$TAG_EXPR" \
+            --status "$status_label" \
             "${cov_arg[@]}" \
-            --md ".fbx-regression/score.md" \
-            --json ".fbx-regression/score.json" \
+            --out-json ".fbx-regression/dashboard.json" \
+            --out-md ".fbx-regression/comment.md" \
             "${result_args[@]}"
 
-          cat ".fbx-regression/score.md" >> "$GITHUB_STEP_SUMMARY"
-
-          PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
-          import json, os
-          rep = json.loads(open(".fbx-regression/score.json", encoding="utf-8").read())
-          shippable = any(v.get("shippable") for v in rep.get("families", {}).values())
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"shippable={'true' if shippable else 'false'}\n")
-          PY
+          cat ".fbx-regression/comment.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload shippability score artifacts
         if: ${{ always() }}
@@ -335,6 +350,8 @@ jobs:
           path: |
             ${{ inputs.working-directory }}/.fbx-regression/score.md
             ${{ inputs.working-directory }}/.fbx-regression/score.json
+            ${{ inputs.working-directory }}/.fbx-regression/dashboard.json
+            ${{ inputs.working-directory }}/.fbx-regression/comment.md
             ${{ inputs.working-directory }}/.fbx-regression/coverage-summary.json
           if-no-files-found: warn
           retention-days: 30
@@ -359,19 +376,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          TAG_EXPR: ${{ needs.regression.outputs.tag-expression }}
         run: |
           set -euo pipefail
-          SCORE_MD=".fbx-regression-comment/score.md"
-          if [ ! -f "$SCORE_MD" ]; then
-            echo "score.md artifact not found; skipping PR comment."
+          COMMENT_MD=".fbx-regression-comment/comment.md"
+          if [ ! -f "$COMMENT_MD" ]; then
+            echo "comment.md artifact not found; skipping PR comment."
             exit 0
           fi
-          {
-            cat "$SCORE_MD"
-            echo ""
-            echo "_Tag filter: \`${TAG_EXPR}\`_"
-          } > ".fbx-regression-comment/comment.md"
 
           existing_id=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
             --jq '.[] | select(.body | contains("<!-- mvp-shippability-score -->")) | .id' | head -n 1 || true)

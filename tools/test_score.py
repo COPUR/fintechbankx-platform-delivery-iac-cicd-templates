@@ -7,108 +7,40 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dashboard_report  # noqa: E402
 import score as mvp_score  # noqa: E402
 
 
 class ScoreTests(unittest.TestCase):
-    def test_cumulative_versions_weights_and_fail_closed_gates(self):
+    def test_behave_json_string_tags_and_statuses(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            features = root / "features"
-            features.mkdir()
-            (features / "opf.feature").write_text(
-                "@mvp @opf\n"
-                "Feature: Open Finance Consent\n"
-                "  @p0 @smoke @mvp-v1.0\n"
-                "  Scenario: Create bank consent\n"
-                "    Given a valid TPP\n"
-                "  @p1 @regression @mvp-v1.1\n"
-                "  Scenario: Revoke bank consent\n"
-                "    Given an active consent\n",
-                encoding="utf-8",
-            )
-            junit = root / "TEST-opf.xml"
-            junit.write_text(
-                '<testsuite tests="2">'
-                '<testcase name="Create bank consent"/>'
-                '<testcase name="Revoke bank consent"><failure message="boom"/></testcase>'
-                "</testsuite>",
-                encoding="utf-8",
-            )
-
-            idx = mvp_score.tag_index(str(features))
-            results = mvp_score.from_junit(str(junit), idx)
-            gates = {
-                "opf": {
-                    "ci_green": True,
-                    "coverage_85": True,
-                    "no_critical_dependabot": None,  # fail closed on null
-                }
-            }
-            rep = mvp_score.score(results, gates)
-            opf = rep["families"]["opf"]
-            self.assertEqual(opf["n"], 2)
-            self.assertEqual(opf["pass"], 1)
-            self.assertEqual(opf["fail"], 1)
-            self.assertEqual(opf["p0_pass_pct"], 100.0)
-            # p0=3 passed, p1=2 failed -> 3/5 = 60.0%
-            self.assertEqual(opf["weighted_score_pct"], 60.0)
-            self.assertFalse(opf["gates_ok"])
-            self.assertFalse(opf["shippable"])
-
-            # Cumulative versions: v1.0 has 1/1 (100%), v1.1 accumulates v1.0 + v1.1 (3/5 = 60%)
-            self.assertEqual(rep["versions"]["@mvp-v1.0"]["weighted_score_pct"], 100.0)
-            self.assertEqual(rep["versions"]["@mvp-v1.1"]["n"], 2)
-            self.assertEqual(rep["versions"]["@mvp-v1.1"]["weighted_score_pct"], 60.0)
-
-    def test_shippable_requires_p0_100_weighted_90_and_all_gates_true(self):
-        # 10 P0/P1 points: 9 passed (90.0%) + all P0 passed + all gates True -> shippable
-        results = [
-            ("s1", {"@mvp", "@cbdc", "@p0", "@mvp-v1.0"}, "passed"),  # w=3
-            ("s2", {"@mvp", "@cbdc", "@p0", "@mvp-v1.0"}, "passed"),  # w=3
-            ("s3", {"@mvp", "@cbdc", "@p1", "@mvp-v1.0"}, "passed"),  # w=2
-            ("s4", {"@mvp", "@cbdc", "@p2", "@mvp-v1.0"}, "passed"),  # w=1
-            ("s5", {"@mvp", "@cbdc", "@p2", "@mvp-v1.0"}, "failed"),  # w=1 -> 9/10 = 90.0%
-        ]
-        gates_ok = {
-            "cbdc": {
-                "ci_green": True,
-                "coverage_85": True,
-                "no_critical_dependabot": True,
-            }
-        }
-        rep = mvp_score.score(results, gates_ok)
-        self.assertTrue(rep["families"]["cbdc"]["shippable"])
-        self.assertEqual(rep["overall"]["families_shippable"], 1)
-
-        # Any gate False flips shippable -> False
-        gates_bad = {
-            "cbdc": {
-                "ci_green": True,
-                "coverage_85": False,
-                "no_critical_dependabot": True,
-            }
-        }
-        rep_bad = mvp_score.score(results, gates_bad)
-        self.assertFalse(rep_bad["families"]["cbdc"]["shippable"])
-
-    def test_cucumber_json_parsing_and_cli_outputs_with_coverage_summary(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            cuke_path = root / "cucumber.json"
-            cuke_path.write_text(
+            behave_json = root / "behave.json"
+            behave_json.write_text(
                 json.dumps(
                     [
                         {
-                            "name": "Loan Origination",
-                            "tags": [{"name": "@mvp"}, {"name": "@lend"}],
+                            "name": "MSF Murabaha",
+                            "tags": ["mvp", "msf"],
                             "elements": [
                                 {"type": "background", "steps": [{"result": {"status": "passed"}}]},
                                 {
                                     "type": "scenario",
-                                    "name": "Approve loan",
-                                    "tags": [{"name": "@p0"}, {"name": "@mvp-v1.0"}],
+                                    "name": "Happy path",
+                                    "tags": ["p0", "mvp-v0.1"],
                                     "steps": [{"result": {"status": "passed"}}],
+                                },
+                                {
+                                    "type": "scenario",
+                                    "name": "Undefined step counts failed",
+                                    "tags": ["p1", "mvp-v0.2"],
+                                    "steps": [{"result": {"status": "undefined"}}],
+                                },
+                                {
+                                    "type": "scenario",
+                                    "name": "Untested step counts not_run",
+                                    "tags": ["p1", "mvp-v0.3"],
+                                    "steps": [{"result": {"status": "untested"}}],
                                 },
                             ],
                         }
@@ -116,52 +48,165 @@ class ScoreTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            gates_path = root / "gates.json"
-            gates_path.write_text(
-                json.dumps({"lend": {"ci_green": True, "coverage_85": True, "no_critical_dependabot": True}}),
+            gates = {
+                "msf": {"ci_green": True, "coverage_85": True, "no_critical_dependabot": True}
+            }
+            parsed = mvp_score.from_json(str(behave_json))
+            self.assertEqual(parsed[0][2], "passed")
+            self.assertEqual(parsed[1][2], "failed")
+            self.assertEqual(parsed[2][2], "not_run")
+
+            rep = mvp_score.score(parsed, gates)
+            msf = rep["msf"]
+            self.assertEqual(len(msf), 3)
+            self.assertEqual(msf[0]["version"], "v0.1")
+            self.assertEqual(msf[0]["p0_pass_pct"], 100.0)
+            self.assertTrue(msf[0]["shippable"])
+            # v0.2 adds p1=2 failed over p0=3 passed -> 3/5 = 60.0%
+            self.assertEqual(msf[1]["version"], "v0.2")
+            self.assertEqual(msf[1]["weighted_score_pct"], 60.0)
+            self.assertFalse(msf[1]["shippable"])
+
+    def test_behave_junit_scenario_outline_and_template_expansion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fam_dir = root / "opf"
+            fam_dir.mkdir()
+            (fam_dir / "01_consent.feature").write_text(
+                "@mvp @opf\n"
+                "Feature: Consent\n"
+                "  @p0 @smoke @mvp-v0.1\n"
+                "  Scenario Outline: Consent status\n"
+                "    Given status \"<s>\"\n"
+                "    Examples:\n"
+                "      | s       |\n"
+                "      | valid   |\n"
+                "      | revoked |\n"
+                "  @p1 @regression @mvp-v0.2\n"
+                "  Scenario Template: Scope refusal\n"
+                "    Given scope \"<sc>\"\n"
+                "    Examples:\n"
+                "      | sc   |\n"
+                "      | read |\n",
                 encoding="utf-8",
             )
-            cov_path = root / "coverage-summary.json"
-            cov_path.write_text(
+            junit = root / "TESTS-opf.xml"
+            junit.write_text(
+                '<testsuite tests="3">'
+                '<testcase name="Consent status -- @1.1 " status="passed"/>'
+                '<testcase name="Consent status -- @1.2 " status="passed"/>'
+                '<testcase name="Scope refusal -- @1.1 " status="passed"/>'
+                "</testsuite>",
+                encoding="utf-8",
+            )
+            idx = mvp_score.tag_index(str(root))
+            results = mvp_score.from_junit(str(junit), idx)
+            self.assertEqual(len(results), 3)
+            gates = {"opf": {"ci_green": True, "coverage_85": True, "no_critical_dependabot": None}}
+            rep = mvp_score.score(results, gates)
+            self.assertEqual(rep["opf"][0]["scenarios"], 2)
+            self.assertEqual(rep["opf"][1]["scenarios"], 3)
+            self.assertFalse(rep["opf"][1]["gates_ok"])
+            self.assertFalse(rep["opf"][1]["shippable"])
+
+    def test_unrounded_90_threshold_and_zero_p0_rule(self):
+        # Total weight 2000 (1000 @p1): if 899 pass and 101 fail -> 89.9%
+        # Wait: exact 89.95%: 1799/2000 = 89.95% -> rounds to 90.0%, must NOT be shippable!
+        results = [("ok", {"@mvp", "@cbdc", "@p1", "@mvp-v0.1"}, "passed")] * 1799 + [
+            ("fail", {"@mvp", "@cbdc", "@p1", "@mvp-v0.1"}, "failed")
+        ] * 201
+        gates = {"cbdc": {"ci_green": True, "coverage_85": True, "no_critical_dependabot": True}}
+        rep = mvp_score.score(results, gates)
+        row = rep["cbdc"][0]
+        self.assertEqual(row["p0"], 0)
+        self.assertEqual(row["p0_pass_pct"], 100.0)
+        self.assertEqual(row["weighted_score_pct"], 90.0)
+        self.assertFalse(row["shippable"])
+
+    def test_dashboard_evaluated_family_gate_and_gap_separation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fam_dir = root / "cbdc"
+            fam_dir.mkdir()
+            (fam_dir / "01_gap.feature").write_text(
+                "@mvp @cbdc @gap\n"
+                "Feature: CBDC Gap\n"
+                "  @p0 @e2e @mvp-v0.2\n"
+                "  Scenario: Fund from deposit\n"
+                "    Given a deposit account\n",
+                encoding="utf-8",
+            )
+            cuke = root / "cuke.json"
+            cuke.write_text(
+                json.dumps(
+                    [
+                        {
+                            "name": "MSF",
+                            "tags": ["@mvp", "@msf"],
+                            "elements": [
+                                {
+                                    "type": "scenario",
+                                    "name": "MSF pass",
+                                    "tags": ["@p0", "@mvp-v0.1"],
+                                    "steps": [{"result": {"status": "passed"}}],
+                                }
+                            ],
+                        },
+                        {
+                            "name": "CBDC Gap",
+                            "tags": ["@mvp", "@cbdc", "@gap"],
+                            "elements": [
+                                {
+                                    "type": "scenario",
+                                    "name": "Fund from deposit",
+                                    "tags": ["@p0", "@mvp-v0.2"],
+                                    "steps": [{"result": {"status": "failed"}}],
+                                }
+                            ],
+                        },
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            score_json = root / "score.json"
+            score_md = root / "score.md"
+            gates_json = root / "gates.json"
+            gates_json.write_text(
                 json.dumps(
                     {
-                        "coverage": {"overallPercent": 91.25, "minThreshold": 85, "thresholdPassed": True},
-                        "tests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+                        "msf": {"ci_green": True, "coverage_85": True, "no_critical_dependabot": True},
+                        "cbdc": {"ci_green": True, "coverage_85": False, "no_critical_dependabot": True},
                     }
                 ),
                 encoding="utf-8",
             )
-            md_out = root / "nested" / "score.md"
-            json_out = root / "nested" / "score.json"
-
-            env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-            proc = subprocess.run(
+            subprocess.run(
                 [
                     sys.executable,
                     str(Path(__file__).resolve().parent / "score.py"),
                     "--features",
-                    str(root / "missing-features"),
+                    str(root),
                     "--gates",
-                    str(gates_path),
-                    "--coverage-summary",
-                    str(cov_path),
+                    str(gates_json),
                     "--md",
-                    str(md_out),
+                    str(score_md),
                     "--json",
-                    str(json_out),
-                    str(cuke_path),
+                    str(score_json),
+                    str(cuke),
                 ],
                 check=True,
                 capture_output=True,
-                text=True,
-                env=env,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
             )
-            self.assertIn("<!-- mvp-shippability-score -->", proc.stdout)
-            self.assertIn("| LEND | 1 | 1 | 100.0% | 100.0% | PASS | PASS | PASS | **YES** |", md_out.read_text(encoding="utf-8"))
-            self.assertIn("91.25%", md_out.read_text(encoding="utf-8"))
-            parsed = json.loads(json_out.read_text(encoding="utf-8"))
-            self.assertTrue(parsed["families"]["lend"]["shippable"])
-            self.assertEqual(parsed["coverage_summary"]["overallPercent"], 91.25)
+            rep = json.loads(score_json.read_text(encoding="utf-8"))
+            self.assertTrue(dashboard_report.is_evaluated_shippable(rep, ["msf"]))
+            # Must NOT pass when evaluating cbdc (or opf) even though msf is shippable!
+            self.assertFalse(dashboard_report.is_evaluated_shippable(rep, ["cbdc"]))
+            self.assertFalse(dashboard_report.is_evaluated_shippable(rep, ["opf"]))
+            self.assertFalse(dashboard_report.is_evaluated_shippable(rep, []))
+
+            gaps = dashboard_report.compute_gap_telemetry(str(root), [str(cuke)])
+            self.assertEqual(gaps["cbdc"], {"total": 1, "passed": 0, "failed": 1, "not_run": 0})
 
 
 if __name__ == "__main__":

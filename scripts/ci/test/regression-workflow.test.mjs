@@ -1,5 +1,5 @@
 // Verification tests for PLT-36 shared MVP regression CI workflow, nightly scorer,
-// .gherkin-lintrc allow-list, and fail-closed gates.json baseline.
+// verbatim .gherkin-lintrc allow-list, COPUR family-repos manifest, and fail-closed gates.json.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -13,7 +13,7 @@ function readYaml(relPath) {
   return YAML.parse(fs.readFileSync(path.join(repo, relPath), "utf8"));
 }
 
-test("regression.yml is a valid workflow_call gate composing coverage-summary and tools/score.py", () => {
+test("regression.yml is a valid workflow_call gate composing coverage-summary, score.py, and dashboard_report.py", () => {
   const wf = readYaml(".github/workflows/regression.yml");
   assert.ok(wf.on?.workflow_call, "regression.yml must trigger on workflow_call");
   assert.equal(wf.permissions?.contents, "read");
@@ -33,12 +33,12 @@ test("regression.yml is a valid workflow_call gate composing coverage-summary an
   const runBlocks = steps.map((s) => String(s.run ?? "")).filter(Boolean);
   assert.ok(runBlocks.some((r) => r.includes("gherkin-lint")), "regression.yml must invoke gherkin-lint");
   assert.ok(
-    steps.some(
-      (s) =>
-        String(s.run ?? "").includes("score.py") ||
-        String(s.env?.SCORE_SCRIPT ?? "").includes("tools/score.py"),
-    ),
+    steps.some((s) => String(s.env?.SCORE_SCRIPT ?? "").includes("tools/score.py")),
     "regression.yml must invoke tools/score.py",
+  );
+  assert.ok(
+    steps.some((s) => String(s.env?.DASHBOARD_SCRIPT ?? "").includes("tools/dashboard_report.py")),
+    "regression.yml must gate evaluated families via tools/dashboard_report.py",
   );
 
   for (const job of Object.values(wf.jobs ?? {})) {
@@ -57,7 +57,7 @@ test("regression.yml is a valid workflow_call gate composing coverage-summary an
   assert.equal(commentJob.permissions?.["pull-requests"], "write");
 });
 
-test("mvp-nightly-score.yml runs at 02:00 Asia/Dubai (22:00 UTC) and publishes dashboard score artifacts", () => {
+test("mvp-nightly-score.yml runs at 02:00 Asia/Dubai (22:00 UTC), fetches repo artifacts, and publishes dashboard JSON", () => {
   const wf = readYaml(".github/workflows/mvp-nightly-score.yml");
   const crons = (wf.on?.schedule ?? []).map((s) => s.cron);
   assert.deepEqual(crons, ["0 22 * * *"]);
@@ -65,9 +65,13 @@ test("mvp-nightly-score.yml runs at 02:00 Asia/Dubai (22:00 UTC) and publishes d
   assert.equal(wf.permissions?.contents, "read");
 
   const steps = wf.jobs?.["nightly-score"]?.steps ?? [];
-  assert.ok(steps.some((s) => s.uses === "./.github/actions/coverage-summary"));
+  const covStep = steps.find((s) => s.uses === "./.github/actions/coverage-summary");
+  assert.ok(covStep, "mvp-nightly-score.yml must compose ./.github/actions/coverage-summary");
+  assert.notEqual(covStep.with?.["search-root"], ".", "must not summarize the template repo itself");
+  assert.ok(steps.some((s) => String(s.run ?? "").includes("fetch_nightly_artifacts.py")));
   assert.ok(steps.some((s) => String(s.run ?? "").includes("refresh_gates.py")));
-  assert.ok(steps.some((s) => String(s.run ?? "").includes("score.py")));
+  assert.ok(steps.some((s) => String(s.run ?? "").includes("tools/score.py")));
+  assert.ok(steps.some((s) => String(s.run ?? "").includes("dashboard_report.py")));
   assert.ok(
     steps.some(
       (s) =>
@@ -93,17 +97,30 @@ test("templates/github/workflows/mvp-regression.yml sample caller pins v1.0.0 an
   assert.equal(job.permissions?.["pull-requests"], "write");
 });
 
-test(".gherkin-lintrc and gates.json cover all six MVP families with fail-closed defaults", () => {
+test(".gherkin-lintrc uses valid gherkin-lint@4.2.4 rules and patterns; gates.json fails closed; family-repos.json has real COPUR repos", () => {
   const lintRc = JSON.parse(fs.readFileSync(path.join(repo, ".gherkin-lintrc"), "utf8"));
-  assert.ok(Array.isArray(lintRc["allowed-tags"]));
-  const allowedPatterns = lintRc["allowed-tags"][1].tags;
-  assert.ok(allowedPatterns.includes("^@(opf|cbdc|lend|evpnc|den|msf)$"));
-  assert.ok(allowedPatterns.includes("^@mvp$"));
+  assert.equal(lintRc["no-partially-commented-tag-lines"], "on");
+  assert.equal(lintRc["no-partially-written-gap-tags"], undefined);
+  assert.ok(Array.isArray(lintRc["allowed-tags"][1].patterns));
+  assert.ok(lintRc["allowed-tags"][1].patterns.includes("^@(opf|cbdc|lend|evpnc|den|msf)$"));
+  assert.ok(lintRc["allowed-tags"][1].patterns.includes("^@mvp$"));
 
   const gates = JSON.parse(fs.readFileSync(path.join(repo, "gates.json"), "utf8"));
   for (const fam of ["opf", "cbdc", "lend", "evpnc", "den", "msf"]) {
     assert.equal(gates[fam].ci_green, null, `${fam}.ci_green must fail closed as null`);
     assert.equal(gates[fam].coverage_85, null, `${fam}.coverage_85 must fail closed as null`);
     assert.equal(gates[fam].no_critical_dependabot, null, `${fam}.no_critical_dependabot must fail closed as null`);
+  }
+
+  const familyRepos = JSON.parse(fs.readFileSync(path.join(repo, "tools/family-repos.json"), "utf8"));
+  const allRepos = Object.values(familyRepos)
+    .filter((v) => typeof v === "object" && v !== null && Array.isArray(v.repositories))
+    .flatMap((v) => v.repositories);
+  assert.ok(allRepos.includes("COPUR/fintechbankx-openfinance-consent-auth-service"));
+  assert.ok(allRepos.includes("COPUR/MasruFi_Framework"));
+  assert.ok(allRepos.includes("COPUR/EV_PnC_Consent_registry"));
+  assert.ok(allRepos.includes("COPUR/daily-ev-news-agent"));
+  for (const stale of ["COPUR/mbridge-cbdc-wallet-platform", "COPUR/enhanced-loan-management-system", "COPUR/EV_PNC_platform", "COPUR/msf-platform"]) {
+    assert.equal(allRepos.includes(stale), false, `stale non-existent repo ${stale} must not appear`);
   }
 });
