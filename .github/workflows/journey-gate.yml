@@ -58,7 +58,7 @@ jobs:
           cp "$ENV_EXAMPLE" .env
           auth_pass="$(openssl rand -hex 16)"
           echo "::add-mask::${auth_pass}"
-          printf 'LOCAL_ADMIN_PASSWORD=%s\n' "$auth_pass" >> .env
+          printf '%s=%s\n' "LOCAL_ADMIN_PASSWORD" "$auth_pass" >> .env
           umask 077
           printf '%s\n' "$auth_pass" > .auth-pass
 
