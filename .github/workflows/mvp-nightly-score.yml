@@ -118,6 +118,7 @@ jobs:
             PYTHONDONTWRITEBYTECODE=1 python3 tools/score.py \
               --features "$FEATURES_DIR" \
               --gates out/nightly/gates.json \
+              --by-phase \
               --md out/nightly/score.md \
               --json out/nightly/score.json \
               "${result_args[@]}"

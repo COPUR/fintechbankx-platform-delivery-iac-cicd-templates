@@ -205,8 +205,79 @@ class ScoreTests(unittest.TestCase):
             self.assertFalse(dashboard_report.is_evaluated_shippable(rep, ["opf"]))
             self.assertFalse(dashboard_report.is_evaluated_shippable(rep, []))
 
-            gaps = dashboard_report.compute_gap_telemetry(str(root), [str(cuke)])
+            parsed = dashboard_report.parse_results(str(root), [str(cuke)])
+            gaps = dashboard_report.compute_gap_telemetry(parsed)
             self.assertEqual(gaps["cbdc"], {"total": 1, "passed": 0, "failed": 1, "not_run": 0})
+
+    def test_recursive_adm_feature_by_phase_scoring_and_dashboard_telemetry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adm_dir = root / "opf" / "adm"
+            adm_dir.mkdir(parents=True)
+            (root / "opf" / "01_ais.feature").write_text(
+                "@mvp @opf\n"
+                "Feature: OPF AIS\n"
+                "  @p0 @smoke @mvp-v0.1\n"
+                "  Scenario: AIS balance read\n"
+                "    Given an authorised consent\n",
+                encoding="utf-8",
+            )
+            (adm_dir / "02_adm_g.feature").write_text(
+                "@mvp @opf @adm-g\n"
+                "Feature: OPF ADM Governance\n"
+                "  @p1 @regression @mvp-v0.1\n"
+                "  Scenario Outline: OpenAPI provider check\n"
+                "    Given repo \"<repo>\" conforms to OpenAPI\n"
+                "    Examples:\n"
+                "      | repo    |\n"
+                "      | consent |\n",
+                encoding="utf-8",
+            )
+            junit = root / "TESTS-opf-adm.xml"
+            junit.write_text(
+                '<testsuite tests="2">'
+                '<testcase name="AIS balance read" status="passed"/>'
+                '<testcase name="OpenAPI provider check -- @1.1 " status="passed"/>'
+                "</testsuite>",
+                encoding="utf-8",
+            )
+            gates_json = root / "gates.json"
+            gates_json.write_text(
+                json.dumps({"opf": {"ci_green": True, "coverage_85": True, "no_critical_dependabot": True}}),
+                encoding="utf-8",
+            )
+            md_out = root / "score.md"
+            json_out = root / "score.json"
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parent / "score.py"),
+                    "--features",
+                    str(root),
+                    "--gates",
+                    str(gates_json),
+                    "--by-phase",
+                    "--md",
+                    str(md_out),
+                    "--json",
+                    str(json_out),
+                    str(junit),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            )
+            self.assertIn("Score by TOGAF ADM phase (all versions):", proc.stdout)
+            self.assertIn("| OPF | mvp | 1 | 1 | 100.0% |", proc.stdout)
+            self.assertIn("| OPF | g | 1 | 1 | 100.0% |", proc.stdout)
+
+            parsed = dashboard_report.parse_results(str(root), [str(junit)])
+            adm_phases = dashboard_report.compute_adm_phase_telemetry(parsed)
+            self.assertEqual(adm_phases["opf"]["mvp"]["scenarios"], 1)
+            self.assertEqual(adm_phases["opf"]["g"]["scenarios"], 1)
+            self.assertEqual(adm_phases["opf"]["g"]["weighted_score_pct"], 100.0)
 
 
 if __name__ == "__main__":
