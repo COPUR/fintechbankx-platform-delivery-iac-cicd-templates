@@ -132,6 +132,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run validate:strict-mtls
+      - name: Publish measured coverage & test summary (P0-8 / PLT-92)
+        uses: ./.github/actions/coverage-summary
+        with:
+          title: Platform Templates CI Summary
+          summary-json-path: .debug/coverage-summary.json
+          fail-on-missing: "false"
 
   archunit-gate:
     name: delivery/archunit-gate
