@@ -1,0 +1,74 @@
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number:
+            38:5c:2b:20:45:c3:29:37:13:6c:77:8f:d8:5b:1b:e6
+        Signature Algorithm: ecdsa-with-SHA256
+        Issuer: C=US, O=Google Trust Services, CN=WE1
+        Validity
+            Not Before: Nov  3 22:47:56 2026 GMT
+            Not After : Feb  1 23:47:08 2027 GMT
+        Subject: CN=cloudflare.com
+        Subject Public Key Info:
+            Public Key Algorithm: id-ecPublicKey
+                Public-Key: (256 bit)
+                pub:
+                    04:60:96:7e:1d:33:4f:09:63:c4:16:c2:d6:da:6a:
+                    a7:b1:77:76:03:ef:c1:98:89:fb:1c:e8:58:aa:7f:
+                    d7:e5:97:b8:e4:9d:28:45:8f:e7:42:e2:a6:4f:9f:
+                    22:dd:ce:70:15:75:cc:a0:96:fe:0a:72:4b:4d:0a:
+                    01:d8:c2:04:88
+                ASN1 OID: prime256v1
+                NIST CURVE: P-256
+        X509v3 extensions:
+            X509v3 Key Usage: critical
+                Digital Signature
+            X509v3 Extended Key Usage: 
+                TLS Web Server Authentication
+            X509v3 Basic Constraints: critical
+                CA:FALSE
+            X509v3 Subject Key Identifier: 
+                A1:95:43:FF:8B:0A:06:32:A2:2C:DB:40:8D:4D:F5:C9:00:5E:19:82
+            X509v3 Authority Key Identifier: 
+                90:77:92:35:67:C4:FF:A8:CC:A9:E6:7B:D9:80:79:7B:CC:93:F9:38
+            Authority Information Access: 
+                CA Issuers - URI:http://i.pki.goog/we1.crt
+            X509v3 Subject Alternative Name: 
+                DNS:cloudflare.com, DNS:ns.cloudflare.com, DNS:*.ns.cloudflare.com, DNS:*.secondary.cloudflare.com, DNS:secondary.cloudflare.com
+            X509v3 Certificate Policies: 
+                Policy: 2.23.140.1.2.1
+            X509v3 CRL Distribution Points: 
+                Full Name:
+                  URI:http://c.pki.goog/we1/BZ13AU6xTwM.crl
+
+            CT Precertificate SCTs: 
+                Signed Certificate Timestamp:
+                    Version   : v1 (0x0)
+                    Log ID    : ED:DA:EB:81:5C:63:21:34:49:B4:7B:E5:07:79:05:AB:
+                                D0:D9:31:47:C2:7A:C5:14:6B:3B:C5:8E:43:E9:B6:C7
+                    Timestamp : Nov  3 23:47:57.791 2026 GMT
+                    Extensions: none
+                    Signature : ecdsa-with-SHA256
+                                30:45:02:20:78:65:1D:2E:59:2A:B4:9F:67:F6:42:73:
+                                B1:70:FC:B5:5C:F3:6B:67:3B:F4:05:FC:E3:37:3D:3E:
+                                E1:3A:49:0C:02:21:00:A7:AF:6C:CA:1E:1A:64:CE:BA:
+                                6F:14:B4:10:24:E0:DE:18:E8:A5:AA:55:95:E5:A0:09:
+                                63:04:C6:D9:BE:BE:AE
+                Signed Certificate Timestamp:
+                    Version   : v1 (0x0)
+                    Log ID    : 59:6E:6C:33:86:94:B2:59:72:A2:56:C8:A0:E8:DD:90:
+                                4A:76:E8:08:3D:DA:87:3B:01:08:38:28:14:3C:EE:59
+                    Timestamp : Nov  3 23:47:58.844 2026 GMT
+                    Extensions: 00:00:05:00:1B:C1:B2:85
+                    Signature : ecdsa-with-SHA256
+                                30:46:02:21:00:8A:4E:C0:C8:DE:18:DA:AA:23:89:4D:
+                                B7:14:25:8D:7C:D2:00:44:E0:28:0B:F9:61:57:12:10:
+                                21:48:4E:EB:37:02:21:00:F0:07:B0:B1:A2:E8:93:3E:
+                                C1:BB:A3:FD:39:7B:04:96:DE:56:15:1B:F6:2E:C0:D4:
+                                AB:C1:E7:02:53:55:E9:39
+    Signature Algorithm: ecdsa-with-SHA256
+    Signature Value:
+        30:45:02:21:00:97:8e:5e:ec:dd:c4:14:29:c4:93:73:57:ea:
+        c9:23:9b:07:c3:ce:1c:32:3e:40:dc:5c:62:2b:b0:55:ca:ed:
+        23:02:20:67:e6:f5:32:19:75:82:46:43:19:4a:b7:4d:95:46:
+        5f:51:aa:7e:a2:f7:b6:3e:b9:ab:c2:9f:b3:a0:4e:ea:d4

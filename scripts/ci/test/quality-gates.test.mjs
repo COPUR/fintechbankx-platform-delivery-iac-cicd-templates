@@ -160,7 +160,7 @@ test("test-first-evidence fails when implementation precedes tests, when .featur
 });
 
 test("new reusable quality-gate workflows enforce least-privilege permissions, persist-credentials: false, zero ${{ }} in run:, and cleanup", () => {
-  for (const file of ["twelve-factor-lint.yml", "test-first-evidence.yml", "journey-gate.yml"]) {
+  for (const file of ["twelve-factor-lint.yml", "test-first-evidence.yml", "journey-gate.yml", "pqc-probe.yml"]) {
     const full = path.join(repo, ".github/workflows", file);
     assert.equal(fs.existsSync(full), true, `${file} must exist`);
     const wf = YAML.parse(fs.readFileSync(full, "utf8"));

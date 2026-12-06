@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "crypto-inventory/v1",
+  "type": "object",
+  "required": ["schema", "repo", "stack", "tls_termination"],
+  "properties": {
+    "schema": {"const": "crypto-inventory/v1"},
+    "repo": {"type": "string"},
+    "kaneo_project": {"type": "string"},
+    "stack": {"type": "string", "description": "java-spring | node | go | python | serverless | terraform | docs | mixed"},
+    "tls_termination": {"type": "string", "description": "gateway | app | mesh | cdn | none-local"},
+    "no_tls_endpoints": {"type": "boolean"},
+    "no_tls_endpoints_reason": {"type": "string"},
+    "endpoints": {"type": "array", "items": {"type": "object",
+      "required": ["id", "host", "port", "exposure", "class", "tls", "role", "terminator"],
+      "properties": {
+        "id": {"type": "string"}, "host": {"type": "string"}, "port": {"type": "integer"}, "sni": {"type": "string"},
+        "exposure": {"enum": ["public", "partner", "internal", "local-dev"]},
+        "class": {"enum": ["login", "payment", "api", "admin", "gateway", "other"]},
+        "tls": {"enum": ["required", "plain-http-local", "none"]},
+        "role": {"enum": ["ingress", "internal", "outbound-dependency"]},
+        "terminator": {"type": "string"}, "kaneo": {"type": "string"}, "note": {"type": "string"}}}},
+    "exemptions": {"type": "array", "items": {"type": "object", "required": ["endpoint", "reason", "expires"]}}
+  }
+}

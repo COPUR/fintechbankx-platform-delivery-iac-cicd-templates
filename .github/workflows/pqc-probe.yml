@@ -1,0 +1,106 @@
+name: pqc-probe
+
+# Reusable gate: post-quantum (hybrid ML-KEM) TLS probe. REPORT-ONLY by default (phase 1 of security/pqc/policy.yaml);
+# the required checks are that the probe runs and the repo's .security/crypto-inventory.yaml is complete.
+# Stack- and environment-agnostic: the probe is a stdlib-only Python script driving OpenSSL >= 3.5 (native or the pinned
+# container, see security/pqc/Dockerfile). Any other CI can call security/pqc/pqc_probe.sh directly.
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: >-
+          Runner label for the jobs that hold no cloud credentials. Empty = the caller
+          repository's CI_RUNNER variable, else ubuntu-latest.
+        type: string
+        default: ""
+      platform-repository:
+        type: string
+        default: COPUR/fintechbankx-platform-delivery-iac-cicd-templates
+      platform-ref:
+        type: string
+        default: main
+      inventory:
+        description: Per-repo crypto inventory (schema crypto-inventory/v1).
+        type: string
+        default: .security/crypto-inventory.yaml
+      compose-file:
+        description: Optional compose file to start before probing (and stop afterwards). Empty = probe already-running or remote endpoints.
+        type: string
+        default: ""
+      enforce:
+        description: Fail on FAIL verdicts even while the policy phase is report-only.
+        type: boolean
+        default: false
+      include-outbound:
+        description: Also probe outbound-dependency entries (informational).
+        type: boolean
+        default: false
+      timeout-minutes:
+        type: number
+        default: 10
+
+permissions:
+  contents: read
+
+jobs:
+  pqc-probe:
+    name: ci/pqc-probe
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ inputs.platform-repository }}
+          ref: ${{ inputs.platform-ref }}
+          path: .fbx-platform
+          sparse-checkout: security/pqc
+          persist-credentials: false
+
+      - name: Start compose stack
+        if: ${{ inputs.compose-file != '' }}
+        env:
+          COMPOSE_FILE_INPUT: ${{ inputs.compose-file }}
+        run: |
+          set -euo pipefail
+          docker compose -f "$COMPOSE_FILE_INPUT" up -d --wait
+
+      - name: Probe TLS endpoints (report-only unless enforce)
+        env:
+          INVENTORY: ${{ inputs.inventory }}
+          ENFORCE: ${{ inputs.enforce }}
+          INCLUDE_OUTBOUND: ${{ inputs.include-outbound }}
+          PQC_OUT: ${{ github.workspace }}/pqc-out
+        run: |
+          set -euo pipefail
+          args=(--inventory "$INVENTORY")
+          if [ "$ENFORCE" = "true" ]; then args+=(--enforce); fi
+          if [ "$INCLUDE_OUTBOUND" = "true" ]; then args+=(--include-outbound); fi
+          bash .fbx-platform/security/pqc/pqc_probe.sh "${args[@]}"
+
+      - name: Publish verdict table
+        if: always()
+        run: |
+          if [ -f pqc-out/pqc-report.md ]; then cat pqc-out/pqc-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload pqc-report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pqc-report
+          path: pqc-out/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Stop compose stack
+        if: ${{ always() && inputs.compose-file != '' }}
+        env:
+          COMPOSE_FILE_INPUT: ${{ inputs.compose-file }}
+        run: |
+          docker compose -f "$COMPOSE_FILE_INPUT" down -v || true

@@ -1,0 +1,176 @@
+schema: crypto-inventory/v1
+repo: COPUR/local-estate
+kaneo_project: ALL
+stack: mixed
+tls_termination: none-local
+owner: PLT
+endpoints:
+  - id: cbdc-api-local
+    host: 127.0.0.1
+    port: 18085
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: ELMS
+  - id: con-decision-local
+    host: 127.0.0.1
+    port: 18100
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: CON
+  - id: con-registry-local
+    host: 127.0.0.1
+    port: 18101
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: CON
+  - id: msf-api-local
+    host: 127.0.0.1
+    port: 18200
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: MSF
+  - id: lend-api-local
+    host: 127.0.0.1
+    port: 18300
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: ELMS
+  - id: opf-api-local
+    host: 127.0.0.1
+    port: 18400
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: OPF
+    note: open-finance API; becomes partner exposure behind the gateway
+  - id: opf-oidc-issuer-local
+    host: 127.0.0.1
+    port: 18401
+    exposure: local-dev
+    class: login
+    tls: plain-http-local
+    role: ingress
+    terminator: app-node
+    kaneo: OPF
+  - id: den-app-local
+    host: 127.0.0.1
+    port: 8000
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-node
+    kaneo: DEN
+  - id: kong-proxy-local
+    host: 127.0.0.1
+    port: 8800
+    exposure: local-dev
+    class: gateway
+    tls: plain-http-local
+    role: ingress
+    terminator: kong
+    kaneo: PLT
+    note: apigw-kong proxy listener is plain HTTP (KONG_PROXY_LISTEN 0.0.0.0:8000, no ssl); no mTLS listener is configured locally
+  - id: kong-status-local
+    host: 127.0.0.1
+    port: 8802
+    exposure: local-dev
+    class: admin
+    tls: plain-http-local
+    role: internal
+    terminator: kong
+    kaneo: PLT
+  - id: kaneo-ui-local
+    host: 127.0.0.1
+    port: 5173
+    exposure: local-dev
+    class: admin
+    tls: plain-http-local
+    role: ingress
+    terminator: app-node
+    kaneo: PLT
+  - id: keycloak-https-local
+    host: 127.0.0.1
+    port: 8443
+    exposure: local-dev
+    class: login
+    tls: required
+    role: ingress
+    terminator: app-keycloak
+    kaneo: FBX
+    note: declared by cbdc/lend docker-compose (KC_HTTPS_PORT 8443, published 8443); stack not running locally, so expect UNREACHABLE until it is started
+  - id: keycloak-http-parity-local
+    host: 127.0.0.1
+    port: 8180
+    exposure: local-dev
+    class: login
+    tls: plain-http-local
+    role: ingress
+    terminator: app-keycloak
+    kaneo: PLT
+    note: dev-mode Keycloak 26.7.5 in iac-cicd-templates compose/docker-compose.yml (ephemeral CI stack, not running locally)
+  - id: ext-openai-api
+    host: api.openai.com
+    port: 443
+    exposure: public
+    class: api
+    tls: required
+    role: outbound-dependency
+    terminator: cdn
+    kaneo: DEN
+    note: third-party dependency we call (informational; not our ingress)
+  - id: ext-anthropic-api
+    host: api.anthropic.com
+    port: 443
+    exposure: public
+    class: api
+    tls: required
+    role: outbound-dependency
+    terminator: cdn
+    kaneo: DEN
+  - id: ext-xai-api
+    host: api.x.ai
+    port: 443
+    exposure: public
+    class: api
+    tls: required
+    role: outbound-dependency
+    terminator: cdn
+    kaneo: DEN
+  - id: ext-github
+    host: github.com
+    port: 443
+    exposure: public
+    class: api
+    tls: required
+    role: outbound-dependency
+    terminator: cdn
+    kaneo: PLT
+  - id: ext-epdk-sarjtr
+    host: sarjtr.epdk.gov.tr
+    port: 443
+    exposure: public
+    class: api
+    tls: required
+    role: outbound-dependency
+    terminator: unknown
+    kaneo: ROA
+    note: Turkish EPDK charging registry called by the DEN/NAV stacks
+exemptions: []
