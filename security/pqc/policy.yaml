@@ -1,8 +1,8 @@
 # PQC gate policy-as-code (versioned). Human rationale: POLICY.md. Decided by the Engineering Lead 2026-12-06.
-# Proposed pending DAT synthesis (orders/answers/pqc-gate-synthesis.md); dates change only by PR to this file.
+# Accepted following DAT synthesis (orders/answers/pqc-gate-synthesis.md) by Engineering Lead on 2026-12-06; dates change only by PR to this file.
 version: 1
 policy_id: pqc-tls-gate
-status: proposed
+status: accepted
 decided: "2026-12-06"
 accepted_groups: [X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024]
 rejected_groups: [X25519Kyber768Draft00]
@@ -30,6 +30,10 @@ phases:
       exposure: [public, partner]
       role: [ingress]
     require_verdict: PQC
+    exemptions:
+      require_approved_by: true
+      max_ttl_days: 90
+      warn_expiring_within_days: 14
   - id: phase3
     name: certificates-and-internal
     from: "2027-09-30"
@@ -41,3 +45,10 @@ certificates:
   blocking: false
   track: [ML-DSA-44, ML-DSA-65, ML-DSA-87]
   allowed_now: [RSA-2048, RSA-3072, RSA-4096, EC-P-256, EC-P-384, Ed25519]
+evidence:
+  ci_artifact_retention_days: 30
+  raw_snapshot_retention_days: 90
+  rollup_path: agent-economics/reports/pqc_rollup.csv
+  exemption_warn_days: 14
+  retain_expired_exemptions: true
+  kaneo_marker_prefix: "<!-- pqc-gate:"

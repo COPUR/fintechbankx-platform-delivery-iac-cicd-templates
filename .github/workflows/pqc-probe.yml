@@ -15,9 +15,11 @@ on:
         type: string
         default: ""
       platform-repository:
+        description: Trusted templates repo hosting security/pqc.
         type: string
         default: COPUR/fintechbankx-platform-delivery-iac-cicd-templates
       platform-ref:
+        description: Immutable 40-char commit SHA (avoid mutable branch refs in CI gates).
         type: string
         default: main
       inventory:
@@ -47,6 +49,9 @@ jobs:
   pqc-probe:
     name: ci/pqc-probe
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    concurrency:
+      group: pqc-probe-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
       contents: read
@@ -77,9 +82,14 @@ jobs:
           INVENTORY: ${{ inputs.inventory }}
           ENFORCE: ${{ inputs.enforce }}
           INCLUDE_OUTBOUND: ${{ inputs.include-outbound }}
+          PLATFORM_REF: ${{ inputs.platform-ref }}
+          COMPOSE_PROJECT_NAME: pqc-${{ github.run_id }}-${{ github.run_attempt }}
           PQC_OUT: ${{ github.workspace }}/pqc-out
         run: |
           set -euo pipefail
+          if [ "$PLATFORM_REF" = "main" ]; then
+            echo "::warning::platform-ref is mutable 'main'; pin a 40-char SHA before phase2 enforcement."
+          fi
           args=(--inventory "$INVENTORY")
           if [ "$ENFORCE" = "true" ]; then args+=(--enforce); fi
           if [ "$INCLUDE_OUTBOUND" = "true" ]; then args+=(--include-outbound); fi

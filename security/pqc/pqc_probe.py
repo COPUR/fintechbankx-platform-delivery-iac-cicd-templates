@@ -17,6 +17,9 @@ EXPOSURES = ("public", "partner", "internal", "local-dev")
 CLASSES = ("login", "payment", "api", "admin", "gateway", "other")
 TLS_MODES = ("required", "plain-http-local", "none")
 ROLES = ("ingress", "internal", "outbound-dependency")
+DATA_CLASSES = ("public", "internal", "confidential", "restricted")
+RETENTION_CLASSES = ("ephemeral", "standard", "long-lived-pii", "regulated-7y")
+AUTH_BINDINGS = ("none", "dpop", "mtls", "both")
 LEGACY = "X25519Kyber768Draft00"
 PQ_SIG = re.compile(r"ml[-_]?dsa|slh[-_]?dsa|dilithium|sphincs|falcon|mldsa", re.I)
 CDN_IP_RANGES = {  # heuristic, small published ranges only
@@ -89,6 +92,18 @@ def parse_s_client(text):
     return r
 
 
+def _iso_not_after(raw):
+    if not raw:
+        return None
+    norm = " ".join(raw.split())
+    for fmt in ("%b %d %H:%M:%S %Y %Z", "%b %d %H:%M:%S %Y"):
+        try:
+            return datetime.datetime.strptime(norm, fmt).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            pass
+    return raw
+
+
 def parse_x509(text):
     c = {"key_algorithm": None, "key_bits": None, "signature_algorithm": None, "issuer": None, "subject": None, "not_after": None, "pq_signature": False, "san": []}
     m = re.search(r"Subject Public Key Info:\s*\n\s*Public Key Algorithm:\s*(\S+)", text)
@@ -108,6 +123,7 @@ def parse_x509(text):
     for k, rx in (("issuer", r"Issuer:\s*(.+)"), ("subject", r"Subject:\s*(.+)"), ("not_after", r"Not After\s*:\s*(.+)")):
         m = re.search(rx, text)
         c[k] = m.group(1).strip() if m else None
+    c["not_after"] = _iso_not_after(c["not_after"])
     c["san"] = re.findall(r"DNS:([^\s,]+)", text)[:10]
     c["pq_signature"] = is_pq_algorithm(c["signature_algorithm"]) or is_pq_algorithm(c["key_algorithm"])
     return c
@@ -277,12 +293,25 @@ def validate_inventory(inv):
         for k in ("id", "host", "port", "exposure", "class", "tls", "role", "terminator"):
             if e.get(k) in (None, ""):
                 errs.append("endpoint %s: missing %s" % (eid, k))
-        for k, allowed in (("exposure", EXPOSURES), ("class", CLASSES), ("tls", TLS_MODES), ("role", ROLES)):
+        for k, allowed in (("exposure", EXPOSURES), ("class", CLASSES), ("tls", TLS_MODES), ("role", ROLES),
+                           ("data_classification", DATA_CLASSES), ("retention_class", RETENTION_CLASSES), ("auth_binding", AUTH_BINDINGS)):
             if e.get(k) not in (None, "") and e.get(k) not in allowed:
                 errs.append("endpoint %s: %s must be one of %s" % (eid, k, "/".join(allowed)))
         if e.get("id") in seen:
             errs.append("endpoint %s: duplicate id" % eid)
         seen.add(e.get("id"))
+    for i, exm in enumerate(inv.get("exemptions") or []):
+        if not isinstance(exm, dict):
+            errs.append("exemption #%d: must be mapping" % i)
+            continue
+        for k in ("endpoint", "reason", "expires"):
+            if not exm.get(k):
+                errs.append("exemption #%d: missing %s" % (i, k))
+        if exm.get("expires"):
+            try:
+                _date(exm["expires"])
+            except ValueError:
+                errs.append("exemption #%d: invalid ISO date expires=%r" % (i, exm.get("expires")))
     return errs
 
 
@@ -305,28 +334,40 @@ def phase2_start(policy):
 def evaluate(policy, results, today, exemptions=None):
     ph = current_phase(policy, today)
     scope = ph.get("scope") or {}
+    warn_days = int((policy.get("evidence") or {}).get("exemption_warn_days", 14))
     ex = {e["endpoint"]: e for e in (exemptions or []) if e.get("endpoint")}
-    out, blocking = [], False
+    out, blocking, expired_ids, expiring_ids = [], False, [], []
     for r in results:
         e = r["endpoint"]
         v = r["verdict"]
         status, why = "REPORT", ""
         in_scope = e.get("exposure") in (scope.get("exposure") or []) and (not scope.get("role") or e.get("role") in scope["role"])
+        exm = ex.get(e["id"])
+        exm_days = (_date(exm["expires"]) - today).days if exm and exm.get("expires") else None
+        if exm_days is not None and exm_days < 0:
+            expired_ids.append(e["id"])
+        elif exm_days is not None and 0 <= exm_days <= warn_days:
+            expiring_ids.append(e["id"])
         if e.get("tls") == "plain-http-local" and e.get("exposure") in ("local-dev", "internal"):
             status, why = "NOTE", "plain HTTP, internal-only local dev: noted, not blocked"
         elif v == "PQC":
             status = "PASS_EDGE_ONLY" if (r.get("cdn") or {}).get("fronted") else "PASS"
             why = "hybrid ML-KEM negotiated" + (" (CDN edge; origin unverified)" if status == "PASS_EDGE_ONLY" else "")
         elif ph.get("blocking") and in_scope:
-            exm = ex.get(e["id"])
-            if exm and _date(exm["expires"]) >= today:
+            if exm and exm_days is not None and exm_days >= 0:
                 status, why = "EXEMPT", "exempt until %s: %s" % (exm["expires"], exm.get("reason", ""))
+                if exm_days <= warn_days:
+                    why += " (EXPIRING_SOON in %dd)" % exm_days
             else:
                 status = "FAIL"
-                why = "TLS required on ingress (got %s)" % v if v == "NO_TLS" else "needs hybrid ML-KEM group (got %s)" % v
+                prefix = "EXEMPT_EXPIRED (%s): " % exm["expires"] if (exm and exm_days is not None and exm_days < 0) else ""
+                why = prefix + ("TLS required on ingress (got %s)" % v if v == "NO_TLS" else "needs hybrid ML-KEM group (got %s)" % v)
                 blocking = True
+        elif exm_days is not None and exm_days < 0:
+            why = "EXEMPT_EXPIRED (%s): non-blocking in %s" % (exm["expires"], ph["id"])
         out.append({"id": e["id"], "status": status, "why": why, "verdict": v})
-    return {"phase": {"id": ph["id"], "name": ph["name"], "blocking": bool(ph.get("blocking")), "from": str(ph["from"])}, "blocking": blocking, "endpoints": out}
+    return {"phase": {"id": ph["id"], "name": ph["name"], "blocking": bool(ph.get("blocking")), "from": str(ph["from"])},
+            "blocking": blocking, "expired_exemptions": expired_ids, "expiring_exemptions": expiring_ids, "endpoints": out}
 
 
 # ---------------------------------------------------------------- report
@@ -359,7 +400,7 @@ def render_markdown(rep):
               "- Behind a CDN the verdict describes the CDN edge, not the origin (`PASS_EDGE_ONLY`).",
               "- A classical preferred group does not prove PQC is unsupported: every accepted hybrid group is probed explicitly.",
               "- X25519Kyber768Draft00 cannot be offered by OpenSSL; LEGACY_DRAFT is only reported when a draft group is actually seen.", ""]
-    why = [(i, e) for i, e in st.items() if e["status"] in ("FAIL", "NOTE", "EXEMPT")]
+    why = [(i, e) for i, e in st.items() if e["status"] in ("FAIL", "NOTE", "EXEMPT") or e.get("why")]
     if why:
         lines += ["Gate details:"] + ["- `%s` %s: %s" % (i, e["status"], e["why"]) for i, e in why] + [""]
     return "\n".join(lines)
@@ -407,9 +448,10 @@ def main(argv=None):
         print("\n".join(inv_errors) or "inventory complete")
         return 2 if inv_errors else 0
     ver = openssl_version(a.openssl)
-    need = float(str((policy.get("probe") or {}).get("min_openssl", 3.5)))
-    if not ver or float("%d.%d" % ver[:2]) < need:
-        print("ERROR: OpenSSL >= %s required (found %s). Use the container image (pqc_probe.sh)." % (need, ver and ver[2]), file=sys.stderr)
+    need_str = str((policy.get("probe") or {}).get("min_openssl", "3.5"))
+    need_parts = tuple(int(x) for x in need_str.split(".")[:2])
+    if not ver or (ver[0], ver[1]) < need_parts:
+        print("ERROR: OpenSSL >= %s required (found %s). Use the container image (pqc_probe.sh)." % (need_str, ver and ver[2]), file=sys.stderr)
         return 3
     eps = load_endpoints(a, inv)
     if a.only:

@@ -1,6 +1,6 @@
 # PQC TLS gate policy
 
-Status: **proposed** (Engineering Lead decision 2026-12-06, pending the data/application/technology-architect synthesis). Machine-readable source of truth: `policy.yaml` (version 1). ADRs: ADR-015 to ADR-020 in the architecture decisions repository (proposed).
+Status: **accepted** (Engineering Lead acceptance 2026-12-06 following DAT synthesis `orders/answers/pqc-gate-synthesis.md`; ADRs 015–020 accepted). Machine-readable source of truth: `policy.yaml` (version 1). ADRs: ADR-015 to ADR-020 in the architecture decisions repository (accepted).
 
 ## What the gate checks
 For each endpoint in a repo's `.security/crypto-inventory.yaml` the probe (OpenSSL >= 3.5, pinned container) records:
@@ -21,9 +21,10 @@ Verdict per endpoint: `PQC`, `LEGACY_DRAFT`, `CLASSICAL`, `NO_TLS13` (TLS 1.2 on
 Rules:
 - Local-dev plain HTTP (`tls: plain-http-local`, exposure `local-dev` or `internal`) is **noted, never blocked**. A public or partner ingress on plain HTTP fails "TLS required" in phase 2.
 - CDN-fronted passes are `PASS_EDGE_ONLY`: the result describes the edge, not the origin.
-- Exemptions live in the inventory (`exemptions[]`), need a reason and an expiry date, and lapse automatically.
+- Exemptions live in the inventory (`exemptions[]`), need `reason`, `expires`, and `approved_by` (max TTL 90 days; warned 14 days ahead), are retained for audit rather than deleted on expiry, and surface `EXEMPT_EXPIRED` / `EXEMPT_EXPIRING_SOON` warnings even in Phase 1.
 - Outbound dependencies (third-party APIs we call) are informational and never gated.
 - Certificates: RSA/ECDSA are allowed now; ML-DSA/SLH-DSA are tracked on the roadmap and never block (ADR-019).
+- Kaneo gate comments use the distinct marker `<!-- pqc-gate:PR <owner>/<repo>#<n> -->` (`REPO` on `main`).
 
 ### Why 2027-03-31
 Kong 3.9.5 (the gateway image we run) is built with OpenSSL 3.2.3 and negotiated only classical groups (CLASSICAL) in our test on 2026-12-06. nginx 1.29.8 built with OpenSSL 3.5.5 negotiated X25519MLKEM768 with default settings (PQC). So the smallest path is an OpenSSL 3.5+ terminator in front of Kong and Keycloak. About 16 weeks covers design, one PR per gateway repo, and a probe-green run. The date moves only by a PR to `policy.yaml`.
@@ -36,6 +37,14 @@ Findings, with sources (fetched 2026-12-06):
 - Go 1.24+ and Node 24.5+/22.20+ negotiate X25519MLKEM768 by default per Cloudflare's tracker.
 
 **Recommendation (smallest path):** terminate public and partner TLS at an OpenSSL 3.5+ nginx or Envoy in front of Kong/Keycloak; Spring services stay plain HTTP on a private network (ADR-018). BCJSSE is the documented fallback where a service must terminate TLS itself. Do not upgrade services to JDK 27 for this.
+
+## Application Crypto-Agility and Gateway Contract
+- **No hardcoded TLS algorithms (Twelve-Factor III):** Apps that terminate or initiate TLS read named groups from env only (`TLS_NAMED_GROUPS` in Java, `TLS_ECDH_CURVE` in Node 22.20+/24.5+, `TLS_CURVE_PREFERENCES` in Go 1.24+, `TLS_GROUPS` in Python on OpenSSL 3.5+) and leave defaults unset unless overriding.
+- **Outbound partner mTLS (`EV_PNC_hub-gateway`, OPF LFI/CBUAE):** Where JDK 21 apps originate mTLS to partners requiring PQC, wire BCJSSE 1.87+ (`bctls-jdk18on`, forcing `SslProvider.JDK` on Netty; non-FIPS) on the outbound `SSLContext` or route through an OpenSSL 3.5+/BoringSSL egress proxy.
+- **Gateway TLS-termination header & DPoP contract:**
+  1. The OpenSSL 3.5+ gateway MUST strip client-supplied `Forwarded`, `X-Forwarded-*`, and `X-SSL-Client-*` headers and re-emit them only over an authenticated private/mesh hop (`proxy_ssl_verify on` in [nginx-pqc-edge.conf](examples/nginx-pqc-edge.conf)).
+  2. Services checking DPoP `htu` or HTTPS (`CBDC`, `MSF`, `LEND`, `OPF`, `DEN`) MUST either derive canonical origin from `PUBLIC_BASE_URL` / `OAUTH2_PUBLIC_ORIGIN` or gate `forward-headers-strategy` behind `TRUST_FORWARDED_HEADERS` + trusted proxy CIDRs, preserving path prefixes (`X-Forwarded-Prefix` or zero-rewrite routing).
+  3. Keycloak / FAPI 2.0 partner mTLS endpoints (`OPF`, `CON`) MUST either use proxy termination (`nginx:1.29` `REQUIRE_AND_VERIFY` + Keycloak `X509ClientCertificateLookup` header SPI over an authenticated internal hop) or TCP/SNI passthrough to BCJSSE 1.87+.
 
 ## Out of scope
 No paid scanners. Public testers (Cloudflare Radar, wiz.io/pqc-tester, pqc.naiv.no, scan.qsenselab.com) are reference only; the gate never calls them.

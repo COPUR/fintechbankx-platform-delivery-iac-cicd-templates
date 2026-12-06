@@ -25,5 +25,5 @@ IMAGE="${PQC_IMAGE:-pqc-probe:local}"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -q -t "$IMAGE" "$HERE" >/dev/null
 OUT="${PQC_OUT:-$PWD/pqc-out}"; mkdir -p "$OUT"
 # repo files (inventory) are mounted read-only; localhost targets are reachable as host.docker.internal
-exec docker run --rm --add-host=host.docker.internal:host-gateway -v "$PWD:/work:ro" -v "$OUT:/out" -w /work "$IMAGE" \
+exec docker run --rm --memory=256m --cpus=1 --add-host=host.docker.internal:host-gateway -v "$PWD:/work:ro" -v "$OUT:/out" -w /work "$IMAGE" \
   --rewrite-localhost host.docker.internal --out-dir /out "$@"
