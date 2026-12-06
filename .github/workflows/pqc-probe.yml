@@ -67,6 +67,7 @@ jobs:
         if: ${{ inputs.compose-file != '' }}
         env:
           COMPOSE_FILE_INPUT: ${{ inputs.compose-file }}
+          COMPOSE_PROJECT_NAME: pqc-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           docker compose -f "$COMPOSE_FILE_INPUT" up -d --wait
@@ -102,5 +103,6 @@ jobs:
         if: ${{ always() && inputs.compose-file != '' }}
         env:
           COMPOSE_FILE_INPUT: ${{ inputs.compose-file }}
+          COMPOSE_PROJECT_NAME: pqc-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           docker compose -f "$COMPOSE_FILE_INPUT" down -v || true

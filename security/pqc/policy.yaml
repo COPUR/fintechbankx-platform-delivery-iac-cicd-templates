@@ -3,7 +3,7 @@
 version: 1
 policy_id: pqc-tls-gate
 status: proposed
-decided: 2026-12-06
+decided: "2026-12-06"
 accepted_groups: [X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024]
 rejected_groups: [X25519Kyber768Draft00]
 classical_groups: [x25519, secp256r1, secp384r1, secp521r1, x448, ffdhe2048, ffdhe3072, ffdhe4096]
@@ -16,14 +16,14 @@ probe:
 phases:
   - id: phase1
     name: report-only
-    from: 2026-12-06
+    from: "2026-12-06"
     blocking: false
     required_checks: [probe_runs, inventory_complete]
     scope:
       exposure: []
   - id: phase2
     name: block-public-and-partner-ingress
-    from: 2027-03-31
+    from: "2027-03-31"
     blocking: true
     required_checks: [probe_runs, inventory_complete, hybrid_group_on_ingress, tls_required_on_ingress]
     scope:
@@ -32,7 +32,7 @@ phases:
     require_verdict: PQC
   - id: phase3
     name: certificates-and-internal
-    from: 2027-09-30
+    from: "2027-09-30"
     blocking: false
     scope:
       exposure: [internal]
