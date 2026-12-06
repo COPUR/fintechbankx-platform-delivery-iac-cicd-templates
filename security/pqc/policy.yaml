@@ -8,7 +8,7 @@ accepted_groups: [X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024]
 rejected_groups: [X25519Kyber768Draft00]
 classical_groups: [x25519, secp256r1, secp384r1, secp521r1, x448, ffdhe2048, ffdhe3072, ffdhe4096]
 probe:
-  min_openssl: 3.5
+  min_openssl: "3.5"
   timeout_seconds: 10
   parallelism: 3
   image: alpine:3.22
