@@ -1,0 +1,162 @@
+schema: crypto-inventory/v1
+repo: COPUR/fintechbankx-platform-delivery-iac-cicd-templates
+kaneo_project: PLT
+stack: node-and-shell-templates
+tls_termination: none-local
+owner: PLT
+note: ephemeral compose runtime (compose/docker-compose.yml) binds 127.0.0.1 only; every endpoint is plain HTTP and local-dev. Production TLS belongs to the consuming repos' inventories.
+endpoints:
+  - id: keycloak-dev
+    host: 127.0.0.1
+    port: 8180
+    exposure: local-dev
+    class: login
+    tls: plain-http-local
+    role: ingress
+    terminator: app-keycloak
+    kaneo: PLT
+  - id: loan-lifecycle-service
+    host: 127.0.0.1
+    port: 18010
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: payment-initiation-settlement-service
+    host: 127.0.0.1
+    port: 18020
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: customer-profile-kyc-service
+    host: 127.0.0.1
+    port: 18030
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: risk-decisioning-service
+    host: 127.0.0.1
+    port: 18040
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: compliance-evidence-service
+    host: 127.0.0.1
+    port: 18050
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: payment-recurring-mandates-service
+    host: 127.0.0.1
+    port: 18060
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: payment-bulk-orchestration-service
+    host: 127.0.0.1
+    port: 18070
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: payment-request-to-pay-service
+    host: 127.0.0.1
+    port: 18080
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: consent-authorization-service
+    host: 127.0.0.1
+    port: 18090
+    exposure: local-dev
+    class: login
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: payee-verification-service
+    host: 127.0.0.1
+    port: 18100
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: personal-financial-data-service
+    host: 127.0.0.1
+    port: 18110
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: business-financial-data-service
+    host: 127.0.0.1
+    port: 18120
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: banking-metadata-service
+    host: 127.0.0.1
+    port: 18130
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: open-products-catalog-service
+    host: 127.0.0.1
+    port: 18140
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: atm-directory-service
+    host: 127.0.0.1
+    port: 18150
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+  - id: monolith
+    host: 127.0.0.1
+    port: 18000
+    exposure: local-dev
+    class: api
+    tls: plain-http-local
+    role: ingress
+    terminator: app-spring
+    kaneo: PLT
+exemptions: []
