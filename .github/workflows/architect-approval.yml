@@ -1,6 +1,8 @@
 name: architect-approval
 
-# This repository's own use of the reusable check (local reference, so the tool under review checks itself).
+# This repository's own architect-approval-on-head check. It is a plain job (the repository's runner rule wants
+# non-workflow_call jobs on vars.CI_RUNNER) and runs the tool from a pinned commit (the ref below), never from the
+# pull request under review, so a PR cannot change the check that judges it. Bump the ref after tool changes merge.
 
 on:
   pull_request:
@@ -19,11 +21,30 @@ permissions:
   statuses: write
 
 concurrency:
-  group: architect-approval-${{ github.event.pull_request.number || github.event.issue.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.number || github.event.issue.number || github.sha }}
   cancel-in-progress: false
 
 jobs:
-  architect-approval:
-    uses: ./.github/workflows/architect-approval-on-head.yml
-    with:
-      templates-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+  evaluate:
+    name: architect-approval / evaluate
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Check out the approval tool (pinned)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: abb09d99481307aba2efb71a192bd7e10cb10955
+          path: .architect-approval
+          sparse-checkout: tools/architect-approval
+          persist-credentials: false
+      - name: Evaluate verdicts on the head and publish the status
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AAG_TRUSTED_AUTHORS: COPUR
+          AAG_REQUIRED_ROLES: cicd-devsecops
+          AAG_BDAT_ROLES: business,data,application,technology
+          AAG_MIN_BDAT: "2"
+          AAG_SENSITIVE_ROLES: security,technology
+          AAG_AUDIT_MERGES: "true"
+        run: python3 .architect-approval/tools/architect-approval/approval_gate.py
