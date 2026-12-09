@@ -1,0 +1,32 @@
+name: architect-approval
+
+# Caller for the required check `architect-approval-on-head` (see docs/delivery/architect-approval-on-head.md).
+# Copy into .github/workflows/ of a family repository. Pin both the `uses:` SHA and `templates-ref` to the same commit.
+# Private repositories set `runner` to their self-hosted label (free-only CI); public ones may leave it empty.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  issue_comment:
+    types: [created, edited, deleted]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  statuses: write
+
+concurrency:
+  group: architect-approval-${{ github.event.pull_request.number || github.event.issue.number || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  architect-approval:
+    uses: COPUR/fintechbankx-platform-delivery-iac-cicd-templates/.github/workflows/architect-approval-on-head.yml@0000000000000000000000000000000000000000 # v1
+    with:
+      templates-ref: 0000000000000000000000000000000000000000
+      runner: ""
