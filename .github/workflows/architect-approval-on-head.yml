@@ -1,0 +1,90 @@
+name: architect-approval-on-head
+
+# Reusable required check. Publishes the commit status `architect-approval-on-head` on the pull request's CURRENT head
+# SHA: success only when that exact SHA carries the architect verdicts the policy asks for (default = chief-orchestrator
+# policy/den.yaml: cicd-devsecops + at least 2 BDAT roles; auth/token/RBAC/secret/CI/gate changes also need the security
+# or technology architect). On a push to the default branch it audits the merge and publishes `merged-via-gate`.
+# Verdict format, single-identity limitation and rollout: docs/delivery/architect-approval-on-head.md.
+# Free-only: no paid service, stdlib Python only; private callers pass their self-hosted runner label.
+
+on:
+  workflow_call:
+    inputs:
+      templates-ref:
+        description: SHA of this repository that holds tools/architect-approval; callers pass the SHA they pin in `uses:`
+        required: true
+        type: string
+      runner:
+        description: Runner label (private repositories pass their self-hosted label, e.g. copur-free)
+        required: false
+        type: string
+        default: ""
+      trusted-authors:
+        description: Logins whose verdicts count (comma separated)
+        required: false
+        type: string
+        default: COPUR
+      required-roles:
+        description: Roles that must always approve
+        required: false
+        type: string
+        default: cicd-devsecops
+      bdat-roles:
+        description: BDAT roles that count toward the quorum
+        required: false
+        type: string
+        default: business,data,application,technology
+      min-bdat:
+        description: Minimum BDAT approvals on the head
+        required: false
+        type: number
+        default: 2
+      sensitive-roles:
+        description: One of these must approve when the change touches auth, token, RBAC, secrets, CI or gate files
+        required: false
+        type: string
+        default: security,technology
+      extra-sensitive-patterns:
+        description: Extra path regexes (one per line) that make a change sensitive
+        required: false
+        type: string
+        default: ""
+      audit-merges:
+        description: On push to the default branch, flag merges that did not pass the orchestrator merge gate
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  evaluate:
+    name: evaluate
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      statuses: write
+    steps:
+      - name: Check out the approval tool (pinned)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: COPUR/fintechbankx-platform-delivery-iac-cicd-templates
+          ref: ${{ inputs.templates-ref }}
+          path: .architect-approval
+          sparse-checkout: tools/architect-approval
+          persist-credentials: false
+      - name: Evaluate verdicts on the head and publish the status
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AAG_TRUSTED_AUTHORS: ${{ inputs.trusted-authors }}
+          AAG_REQUIRED_ROLES: ${{ inputs.required-roles }}
+          AAG_BDAT_ROLES: ${{ inputs.bdat-roles }}
+          AAG_MIN_BDAT: ${{ inputs.min-bdat }}
+          AAG_SENSITIVE_ROLES: ${{ inputs.sensitive-roles }}
+          AAG_EXTRA_SENSITIVE_PATTERNS: ${{ inputs.extra-sensitive-patterns }}
+          AAG_AUDIT_MERGES: ${{ inputs.audit-merges }}
+        run: python3 .architect-approval/tools/architect-approval/approval_gate.py

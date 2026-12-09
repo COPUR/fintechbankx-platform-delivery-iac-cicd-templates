@@ -1,0 +1,25 @@
+name: architect-approval-ci
+
+# Unit, functional and integration tests of tools/architect-approval with a branch-coverage gate (> 85 %, no omits).
+
+on:
+  pull_request:
+    branches: [main, dev, staging]
+  push:
+    branches: [main, dev, staging]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: delivery/architect-approval-tests
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Tests and coverage gate
+        working-directory: tools/architect-approval
+        run: bash run-tests.sh

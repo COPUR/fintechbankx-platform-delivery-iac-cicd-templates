@@ -1,0 +1,29 @@
+name: architect-approval
+
+# This repository's own use of the reusable check (local reference, so the tool under review checks itself).
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  issue_comment:
+    types: [created, edited, deleted]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  statuses: write
+
+concurrency:
+  group: architect-approval-${{ github.event.pull_request.number || github.event.issue.number || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  architect-approval:
+    uses: ./.github/workflows/architect-approval-on-head.yml
+    with:
+      templates-ref: ${{ github.event.pull_request.head.sha || github.sha }}
