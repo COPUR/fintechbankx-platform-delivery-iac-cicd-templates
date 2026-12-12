@@ -54,11 +54,11 @@ const needsCloudRunner = (wf, job) => holdsCloudCredentials(wf, job) || readsTer
 
 // --- 1. runners ------------------------------------------------------------------
 
-test("the reusable workflows under test are the thirteen service, acceptance and quality-gate workflows", () => {
+test("the reusable workflows under test are the fourteen service, acceptance and quality-gate workflows", () => {
   assert.deepEqual(reusable.sort(), [
-    "container-image.yml", "contract-checks.yml", "db-migration-verify.yml", "helm-deploy.yml",
-    "java-service-ci.yml", "journey-gate.yml", "pqc-probe.yml", "regression.yml", "security.yml",
-    "tdd-gate.yml", "terraform.yml", "test-first-evidence.yml", "twelve-factor-lint.yml",
+    "card-key-check.yml", "container-image.yml", "contract-checks.yml", "db-migration-verify.yml",
+    "helm-deploy.yml", "java-service-ci.yml", "journey-gate.yml", "pqc-probe.yml", "regression.yml",
+    "security.yml", "tdd-gate.yml", "terraform.yml", "test-first-evidence.yml", "twelve-factor-lint.yml",
   ]);
 });
 
